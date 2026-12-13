@@ -73,11 +73,26 @@ window.qzAudio = { contexts: [], started: 0 };
 })();
 
 // --- Logging -----------------------------------------------------------
+// window.qzLog keeps the last engine output lines (for debugging and
+// tests). The on-screen overlay (?log) shows the tail, redrawn at most
+// every 100 ms so heavy output (e.g. +developer 1) can't stall the page.
 const logEl = $('log');
+const LOG_KEEP = 5000, LOG_SHOW = 300;
+window.qzLog = [];
+let logDirty = false;
 if (params.has('log')) logEl.classList.remove('hidden');
 function log(text) {
   console.log(text);
-  if (params.has('log')) { logEl.textContent += text + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+  qzLog.push(text);
+  if (qzLog.length > LOG_KEEP) qzLog.splice(0, qzLog.length - LOG_KEEP);
+  if (params.has('log') && !logDirty) {
+    logDirty = true;
+    setTimeout(() => {
+      logDirty = false;
+      logEl.textContent = qzLog.slice(-LOG_SHOW).join('\n');
+      logEl.scrollTop = logEl.scrollHeight;
+    }, 100);
+  }
 }
 
 // --- Render resolution -------------------------------------------------
