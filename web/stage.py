@@ -45,7 +45,9 @@ def entry(name, fspath):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    shutil.copy(os.path.join(ROOT, "web", "index.html"), os.path.join(OUT, "index.html"))
+    for page in ("index.html", "nettest.html"):
+        shutil.copy(os.path.join(ROOT, "web", page), os.path.join(OUT, page))
+    shutil.copytree(os.path.join(ROOT, "web", "vendor"), os.path.join(OUT, "vendor"), dirs_exist_ok=True)
     for f in ENGINE_FILES + ENGINE_PK3S:
         src = os.path.join(WASM, f)
         if not os.path.exists(src):

@@ -12,7 +12,7 @@ import sys
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
-                      ".wasm": "application/wasm", ".js": "text/javascript", ".pk3": "application/octet-stream",
+                      ".wasm": "application/wasm", ".js": "text/javascript", ".mjs": "text/javascript", ".pk3": "application/octet-stream",
                       ".wad": "application/octet-stream"}
 
     def end_headers(self):

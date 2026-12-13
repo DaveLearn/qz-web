@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCDE connection test</title>
+<style>
+  :root { color-scheme: dark; --bg: #111; --panel: #1b1b1b; --line: #333; --fg: #ddd; --dim: #888; --ok: #6c6; --warn: #db5; --bad: #e66; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  p.lead { color: var(--dim); margin: 0 0 20px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  button { background: #2d4a6a; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  button:hover { background: #3a5e86; }
+  button.secondary { background: #333; }
+  input[type=text] { background: #0c0c0c; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 14px ui-monospace, monospace; width: 100%; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > input { flex: 1; min-width: 240px; }
+  label { color: var(--dim); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: normal; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  #log { font: 12px/1.4 ui-monospace, monospace; color: var(--dim); max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>QCDE connection test</h1>
+  <p class="lead">Checks that two browsers can connect for multiplayer. One person hosts and posts the link in Discord; everyone else opens it.</p>
+
+  <section id="start">
+    <div class="row">
+      <button id="host">Host a test room</button>
+      <label><input type="checkbox" id="lanOnly"> LAN only (no STUN)</label>
+      <label>Signalling via
+        <select id="via"><option value="nostr">Nostr relays</option><option value="torrent">BitTorrent trackers</option></select>
+      </label>
+    </div>
+  </section>
+
+  <section id="room" class="hidden">
+    <div class="row" style="margin-bottom:10px">
+      <input type="text" id="link" readonly>
+      <button id="copy">Copy link</button>
+      <button id="leave" class="secondary">Leave</button>
+    </div>
+    <div id="status" style="color:var(--dim)"></div>
+  </section>
+
+  <section id="peersBox" class="hidden">
+    <table>
+      <thead><tr><th>Peer</th><th>Route</th><th>Ping</th><th>Loss</th><th>Game-rate test</th></tr></thead>
+      <tbody id="peers"></tbody>
+    </table>
+    <p style="color:var(--dim); margin:10px 0 0; font-size:13px">
+      Route: <b>host</b> = direct on the local network, <b>srflx</b> = through routers via STUN, <b>relay</b> = TURN.
+      Packets use an unordered channel with no retransmits, like UDP. The game-rate test sends 1200-byte packets at 35 per second.
+    </p>
+  </section>
+
+  <section>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script type="module">
+import * as trystero from './vendor/trystero-0.27.0.mjs';
+
+const APP_ID = 'qcde-web-nettest';
+const GAME_CHANNEL_ID = 1000;   // negotiated data channel id; Trystero's own channel is auto-numbered from 0
+const PING_MS = 250, BURST_HZ = 35, BURST_BYTES = 1200;
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const t0 = performance.now();
+function log(msg) {
+  const line = `${((performance.now() - t0) / 1000).toFixed(1).padStart(6)}s  ${msg}`;
+  console.log(line);
+  $('log').textContent += line + '\n';
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+// Room codes: 3 groups of 4 from an alphabet without look-alikes (~59 bits).
+// The code is both the room name and the password Trystero encrypts the
+// connection details with, so only people with the link can join.
+function newCode() {
+  const abc = '23456789abcdefghjkmnpqrstuvwxyz';
+  const r = crypto.getRandomValues(new Uint8Array(12));
+  return [0, 4, 8].map(i => Array.from(r.slice(i, i + 4), b => abc[b % abc.length]).join('')).join('-');
+}
+
+const peers = new Map();   // peerId -> state
+let room = null;
+window.netTest = { peers, get room() { return room; } };   // for automated checks
+
+function joinUrl(code, via, lan) {
+  const u = new URL(location.href);
+  u.search = '';
+  u.searchParams.set('join', code);
+  if (via !== 'nostr') u.searchParams.set('via', via);
+  if (lan) u.searchParams.set('lan', '1');
+  return u.toString();
+}
+
+async function enterRoom(code, via, lan, isHost) {
+  $('start').classList.add('hidden');
+  $('room').classList.remove('hidden');
+  $('peersBox').classList.remove('hidden');
+  $('link').value = joinUrl(code, via, lan);
+  $('status').textContent = isHost ? 'Waiting for players to open the link…' : 'Looking for the host…';
+  log(`joining room ${code} via ${via}${lan ? ', LAN only (no STUN)' : ', with STUN'}`);
+
+  const config = { appId: APP_ID, password: code };
+  if (lan) config.rtcConfig = { iceServers: [] };
+  room = trystero[via].joinRoom(config, code);
+  room.onError(e => log(`room error: ${e.code ?? ''} ${e.message ?? e}`));
+  room.onPeerJoin(({ peerId }) => onPeer(peerId));
+  room.onPeerLeave(({ peerId }) => {
+    log(`peer ${peerId.slice(0, 6)} left`);
+    const p = peers.get(peerId);
+    if (p) { clearInterval(p.timer); p.channel?.close(); peers.delete(peerId); }
+    render();
+  });
+}
+
+function onPeer(peerId) {
+  const info = room.getPeers()[peerId];
+  const pc = info?.connection;
+  log(`peer ${peerId.slice(0, 6)} joined (${info?.direct ? 'direct' : `relayed through ${info?.hops} hop(s)`})`);
+  $('status').textContent = 'Connected.';
+  const p = { id: peerId, pc, route: '…', sent: 0, recvSeqs: new Set(), rtts: [], burst: null, channel: null, timer: null };
+  peers.set(peerId, p);
+  if (!pc) { p.route = 'no direct connection'; render(); return; }
+
+  // Game packets get their own channel: unordered, never retransmitted, so a
+  // lost packet is simply gone, as with UDP. "negotiated" means both sides
+  // create it with the same id and no extra signalling is needed.
+  const ch = pc.createDataChannel('game', { negotiated: true, id: GAME_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
+  ch.binaryType = 'arraybuffer';
+  p.channel = ch;
+  ch.onopen = () => { log(`game channel to ${peerId.slice(0, 6)} open`); describeRoute(p); };
+  ch.onmessage = e => onPacket(p, new DataView(e.data));
+  ch.onclose = () => log(`game channel to ${peerId.slice(0, 6)} closed`);
+
+  // Ping packets: [0, seq u32, sender timestamp f64]; echoed back as type 1.
+  let seq = 0;
+  p.timer = setInterval(() => {
+    if (ch.readyState !== 'open') return;
+    const v = new DataView(new ArrayBuffer(13));
+    v.setUint8(0, 0); v.setUint32(1, seq++); v.setFloat64(5, performance.now());
+    ch.send(v.buffer); p.sent++;
+    render();
+  }, PING_MS);
+  render();
+}
+
+function onPacket(p, v) {
+  const type = v.getUint8(0);
+  if (type === 0) {            // ping: echo it back
+    const echo = new Uint8Array(v.buffer.slice(0)); echo[0] = 1;
+    if (p.channel.readyState === 'open') p.channel.send(echo.buffer);
+  } else if (type === 1) {     // our ping came back
+    p.recvSeqs.add(v.getUint32(1));
+    p.rtts.push(performance.now() - v.getFloat64(5));
+    if (p.rtts.length > 40) p.rtts.shift();
+  } else if (type === 2) {     // game-rate burst packet from the other side
+    p.burstIn = p.burstIn ?? { got: 0, total: 0 };
+    p.burstIn.got++;
+    p.burstIn.total = Math.max(p.burstIn.total, v.getUint32(1) + 1);
+  } else if (type === 3) {     // they finished a burst: report how many arrived
+    const r = new DataView(new ArrayBuffer(9));
+    r.setUint8(0, 4); r.setUint32(1, p.burstIn?.got ?? 0); r.setUint32(5, v.getUint32(1));
+    p.channel.send(r.buffer);
+    p.burstIn = null;
+  } else if (type === 4) {     // burst result for our packets
+    p.burst = { got: v.getUint32(1), total: v.getUint32(5) };
+    log(`game-rate test to ${p.id.slice(0, 6)}: ${p.burst.got}/${p.burst.total} packets arrived`);
+  }
+  render();
+}
+
+// 5 seconds of 1200-byte packets at 35/s, then ask the peer how many arrived.
+function runBurst(p) {
+  if (p.channel?.readyState !== 'open') return;
+  p.burst = { running: true };
+  const total = BURST_HZ * 5;
+  let i = 0;
+  const t = setInterval(() => {
+    const v = new DataView(new ArrayBuffer(BURST_BYTES));
+    v.setUint8(0, 2); v.setUint32(1, i++);
+    p.channel.send(v.buffer);
+    if (i >= total) {
+      clearInterval(t);
+      setTimeout(() => {
+        const d = new DataView(new ArrayBuffer(5)); d.setUint8(0, 3); d.setUint32(1, total);
+        p.channel.send(d.buffer);
+      }, 500);
+    }
+  }, 1000 / BURST_HZ);
+  render();
+}
+
+async function describeRoute(p) {
+  try {
+    const stats = await p.pc.getStats();
+    let pair = null;
+    stats.forEach(s => { if (s.type === 'transport' && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId); });
+    if (!pair) stats.forEach(s => { if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s; });
+    const local = pair && stats.get(pair.localCandidateId), remote = pair && stats.get(pair.remoteCandidateId);
+    p.route = local ? `${local.candidateType} → ${remote?.candidateType} (${local.protocol})` : 'unknown';
+    log(`route to ${p.id.slice(0, 6)}: ${p.route}`);
+  } catch (e) { p.route = 'unknown'; }
+  render();
+}
+
+function render() {
+  const rows = [];
+  for (const p of peers.values()) {
+    const avg = p.rtts.length ? p.rtts.reduce((a, b) => a + b, 0) / p.rtts.length : null;
+    // Pings sent in the last second may still be in flight; leave them out.
+    const counted = Math.max(0, p.sent - Math.ceil(1000 / PING_MS));
+    const lost = counted ? Math.max(0, counted - [...p.recvSeqs].filter(s => s < counted).length) : 0;
+    const lossPct = counted ? (100 * lost / counted) : null;
+    const pingCls = avg == null ? '' : avg < 60 ? 'ok' : avg < 150 ? 'warn' : 'bad';
+    const lossCls = lossPct == null ? '' : lossPct < 1 ? 'ok' : lossPct < 5 ? 'warn' : 'bad';
+    let burst = `<button data-burst="${p.id}">Run</button>`;
+    if (p.burst?.running) burst = 'running…';
+    else if (p.burst) {
+      const pct = 100 * p.burst.got / p.burst.total;
+      burst = `<span class="${pct > 99 ? 'ok' : pct > 95 ? 'warn' : 'bad'}">${p.burst.got}/${p.burst.total}</span> <button data-burst="${p.id}" class="secondary">Again</button>`;
+    }
+    rows.push({ id: p.id, cells: [p.id.slice(0, 6), p.route,
+      `<span class="${pingCls}">${avg == null ? '…' : avg.toFixed(0) + ' ms'}</span>`,
+      `<span class="${lossCls}">${lossPct == null ? '…' : lossPct.toFixed(1) + '%'}</span>`, burst] });
+  }
+  // Update cells in place, and only when they change, so buttons stay
+  // clickable while the stats refresh several times a second.
+  const tbody = $('peers');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="5" style="color:var(--dim)">No one yet.</td></tr>'; return; }
+  for (const tr of [...tbody.rows]) if (!rows.some(r => r.id === tr.dataset.peer)) tr.remove();
+  for (const r of rows) {
+    let tr = [...tbody.rows].find(t => t.dataset.peer === r.id);
+    if (!tr) { tr = tbody.insertRow(); tr.dataset.peer = r.id; r.cells.forEach(() => tr.insertCell()); }
+    r.cells.forEach((html, i) => { if (tr.cells[i].innerHTML !== html) tr.cells[i].innerHTML = html; });
+  }
+}
+
+$('peers').addEventListener('click', e => {
+  const id = e.target.dataset?.burst;
+  if (id && peers.has(id)) runBurst(peers.get(id));
+});
+$('host').onclick = () => enterRoom(newCode(), $('via').value, $('lanOnly').checked, true);
+$('copy').onclick = async () => {
+  await navigator.clipboard.writeText($('link').value);
+  $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy link', 1500);
+};
+$('leave').onclick = async () => { await room?.leave(); location.href = location.pathname; };
+
+render();
+if (params.has('join')) {
+  const via = params.get('via') === 'torrent' ? 'torrent' : 'nostr';
+  enterRoom(params.get('join'), via, params.get('lan') === '1', false);
+}
+</script>
+</body>
+</html>
