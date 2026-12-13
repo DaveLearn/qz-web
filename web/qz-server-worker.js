@@ -7,6 +7,8 @@
 //       they're mounted with WORKERFS, which reads them on demand instead
 //       of copying hundreds of MB into the worker's memory.
 //   {type: 'command', text}   a server console command
+//   {type: 'packet', from, data}   a game packet for the server
+// (and out: {type: 'packet', to, data} for each packet the server sends)
 // Messages out:
 //   {type: 'log', text}       console output
 //   {type: 'started'} / {type: 'error', text}
@@ -62,6 +64,13 @@ async function start({ build, files, args }) {
   const FS = Module.FS;
   addReadCache(Module.WORKERFS);
 
+  // Packet bridge (see network.cpp and qznet.js): the page routes packets.
+  Module.qznet = {
+    inbox: [],
+    localAddr: '10.0.0.1:10666',
+    send: (to, data) => postMessage({ type: 'packet', to, data }, [data.buffer]),
+  };
+
   // Mount every file under /gamedata, then link each to the path the engine
   // expects (e.g. /q-zandronum.pk3, /data/freedoom2.wad).
   FS.mkdir('/gamedata');
@@ -83,6 +92,8 @@ onmessage = (e) => {
   const msg = e.data;
   if (msg.type === 'start') {
     start(msg).catch((err) => postMessage({ type: 'error', text: String(err && err.stack || err) }));
+  } else if (msg.type === 'packet') {
+    if (Module && Module.qznet) Module.qznet.inbox.push({ from: msg.from, data: msg.data });
   } else if (msg.type === 'command' && Module) {
     Module.ccall('qz_command', null, ['string'], [msg.text]);
   }

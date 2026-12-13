@@ -41,7 +41,7 @@
   <div id="error"></div>
 </div>
 <div id="capture" class="hidden">Click to play &middot; Esc releases the mouse</div>
-<div id="toolbar" class="hidden"><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
+<div id="toolbar" class="hidden"><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
 <div id="log" class="hidden"></div>
 <script>
 'use strict';
@@ -51,6 +51,10 @@
 //   stats           renderer stats every 2 s  extra=  extra engine args
 //   env=A=1,B=2     environment variables     autoshot=N  screenshot at tic N
 //   nocache / clearcache                      game-data cache control
+//   host            run a multiplayer server here and join it (sv=<server args>)
+//   join=<code>&h=<host peer id>   join a hosted game (from the invite link)
+//   via=torrent     WebRTC signalling over BitTorrent trackers (default Nostr)
+//   lan=1           no STUN: only players on the same network can connect
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas'), stage = $('stage');
@@ -139,6 +143,10 @@ async function openDataStore(clear) {
     const dir = await root.getDirectoryHandle('qz-gamedata', { create: true });
     if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
     return {
+      async file(key) {
+        try { return await (await dir.getFileHandle(key)).getFile(); }
+        catch (e) { return null; }
+      },
       async read(key) {
         try { return new Uint8Array(await (await (await dir.getFileHandle(key)).getFile()).arrayBuffer()); }
         catch (e) { return null; }
@@ -219,6 +227,98 @@ function scheduleResize() {
 new ResizeObserver(scheduleResize).observe(stage);
 
 // --- Start a profile ---------------------------------------------------
+// --- Multiplayer over WebRTC --------------------------------------------
+// The host shares an invite link. Trystero passes the WebRTC connection
+// details over public Nostr relays or BitTorrent trackers, encrypted with
+// the room code. Each guest then gets a data channel to the host that
+// behaves like UDP (unordered, no retransmits) for game packets.
+const GAME_CHANNEL_ID = 1000;   // negotiated id; Trystero's own channel is auto-numbered
+
+function newRoomCode() {
+  const abc = '23456789abcdefghjkmnpqrstuvwxyz';
+  const r = crypto.getRandomValues(new Uint8Array(12));
+  return [0, 4, 8].map((i) => Array.from(r.slice(i, i + 4), (b) => abc[b % abc.length]).join('')).join('-');
+}
+
+async function joinNetRoom(code) {
+  const trystero = await import('./vendor/trystero-0.27.0.mjs');
+  const via = params.get('via') === 'torrent' ? 'torrent' : 'nostr';
+  const config = { appId: 'qcde-web', password: code };
+  if (params.get('lan') === '1') config.rtcConfig = { iceServers: [] };
+  const room = trystero[via].joinRoom(config, code);
+  room.onError((e) => log(`[net] ${e.code || ''} ${e.message || e}`));
+  window.qzRoom = room;
+  return room;
+}
+
+function openGameChannel(room, peerId) {
+  const pc = room.getPeers()[peerId] && room.getPeers()[peerId].connection;
+  if (!pc) return null;
+  return pc.createDataChannel('game', { negotiated: true, id: GAME_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
+}
+
+// Host: open a room, hand each player who arrives to the router, and offer
+// the invite link.
+async function hostNetRoom(router, profileName) {
+  const code = newRoomCode();
+  const room = await joinNetRoom(code);
+  const self = await room.getSelf();
+  const link = new URL(location.pathname, location.href);
+  link.searchParams.set('profile', profileName);
+  link.searchParams.set('join', code);
+  link.searchParams.set('h', self.peerId);
+  for (const k of ['via', 'lan']) if (params.get(k)) link.searchParams.set(k, params.get(k));
+  window.qzInviteLink = link.toString();
+  log('[net] invite link: ' + qzInviteLink);
+  const btn = $('invite');
+  btn.hidden = false;
+  btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(qzInviteLink); btn.textContent = 'Copied'; }
+    catch (e) { prompt('Invite link:', qzInviteLink); }
+    setTimeout(() => (btn.textContent = 'Copy invite link'), 1500);
+  };
+  const addrs = new Map();
+  room.onPeerJoin(({ peerId }) => {
+    const ch = openGameChannel(room, peerId);
+    if (!ch) { log(`[net] no direct connection to ${peerId.slice(0, 6)}`); return; }
+    ch.onopen = () => { addrs.set(peerId, router.addPeer(ch)); log(`[net] player ${peerId.slice(0, 6)} connected as ${addrs.get(peerId)}`); };
+  });
+  room.onPeerLeave(({ peerId }) => {
+    if (addrs.has(peerId)) { router.removePeer(addrs.get(peerId)); log(`[net] player ${peerId.slice(0, 6)} left`); addrs.delete(peerId); }
+  });
+}
+
+// Guest: resolves with the open game channel to the host.
+function connectToHost(code, hostId) {
+  return new Promise(async (resolve) => {
+    const room = await joinNetRoom(code);
+    room.onPeerJoin(({ peerId }) => {
+      if (peerId !== hostId) return;   // other guests: not needed
+      const ch = openGameChannel(room, peerId);
+      if (!ch) { log('[net] could not connect directly to the host'); return; }
+      ch.onopen = () => { log('[net] connected to host'); resolve(ch); };
+    });
+    room.onPeerLeave(({ peerId }) => { if (peerId === hostId) log('[net] host left'); });
+  });
+}
+
+// Starts the server Worker for a hosted game and routes packets between it,
+// this page's client and (later) remote players. URL options: map=<lump>,
+// sv=<server args, space separated>.
+function startServer(Module, manifest, profile, files) {
+  const v = manifest.build ? `?v=${manifest.build}` : '';
+  const worker = new Worker('qz-server-worker.js' + v);
+  window.qzServer = worker;
+  window.qzRouter = new QZHostRouter(worker, Module);
+  worker.addEventListener('message', (e) => {
+    if (e.data.type === 'log') log('[server] ' + e.data.text);
+    else if (e.data.type === 'error') log('[server] ERROR: ' + e.data.text);
+  });
+  const map = params.get('map') || (profile.args.includes('/data/QCDEv3.1_beta_3.pk3') ? 'QCDE01' : 'MAP01');
+  const extra = (params.get('sv') || '').split(' ').filter(Boolean);
+  worker.postMessage({ type: 'start', build: manifest.build, files, args: qzServerArgs(profile.args, map, extra) });
+}
+
 async function start(profileName, manifest) {
   const profile = manifest.profiles[profileName];
   $('profiles').hidden = true;
@@ -228,6 +328,11 @@ async function start(profileName, manifest) {
   // The build id busts caches whenever the engine is rebuilt.
   const v = manifest.build ? `?v=${manifest.build}` : '';
   statusEl.textContent = 'Loading engine…';
+  // Multiplayer: ?host runs a server in a Web Worker and joins it.
+  const hosting = params.has('host');
+  const joining = params.has('join') && params.has('h');
+  const hostLink = joining ? connectToHost(params.get('join'), params.get('h')) : null;
+  if (hosting || joining) await loadScript('qznet.js' + v);
   await loadScript('q-zandronum.js' + v);
   const Module = await createQZandronum({
     canvas,
@@ -245,6 +350,7 @@ async function start(profileName, manifest) {
   const totalBytes = profile.files.reduce((n, f) => n + (f.size || 0), 0);
   let loaded = 0;
   const store = params.has('nocache') ? null : await openDataStore(params.has('clearcache'));
+  const serverFiles = [];   // for the host's server Worker
   for (const f of profile.files) {
     const name = f.path.split('/').pop();
     const key = `${f.url}.${f.size}.${f.mtime || 0}`;
@@ -258,6 +364,8 @@ async function start(profileName, manifest) {
       if (store) await store.write(key, f.url, data);
     }
     progressEl.value = totalBytes ? loaded / totalBytes : 0;
+    // The server Worker reads the cached file directly (no copy) when it can.
+    if (hosting) serverFiles.push({ path: f.path, blob: (store && await store.file(key)) || new Blob([data]) });
     Module.FS.mkdirTree(f.path.substring(0, f.path.lastIndexOf('/')));
     Module.FS.writeFile(f.path, data, { canOwn: true });	// MEMFS keeps the buffer, no copy
   }
@@ -273,6 +381,16 @@ async function start(profileName, manifest) {
   args.push('-width', String(w), '-height', String(h));
   if (params.get('map')) args.push('+map', params.get('map'));
   if (params.get('extra')) args.push(...params.get('extra').split(' ').filter(Boolean));
+  if (hosting) {
+    args.splice(0, args.length, ...qzJoinArgs(args));
+    startServer(Module, manifest, profile, serverFiles);
+    hostNetRoom(qzRouter, profileName).catch((e) => log('[net] ' + e));
+  } else if (joining) {
+    args.splice(0, args.length, ...qzJoinArgs(args));
+    $('loader').classList.remove('hidden');
+    statusEl.textContent = 'Connecting to the host…';
+    window.qzLink = new QZGuestLink(Module, await hostLink);
+  }
   const autoshot = params.get('autoshot');
   if (autoshot) {
     args.push('-autoshot', autoshot, '/autoshot.png');
