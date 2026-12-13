@@ -32,6 +32,24 @@
 <script>
 // Data profiles live in manifest.json (written by `pixi run -e wasm stage-web`):
 // { "profiles": { "<name>": { "label": ..., "files": [{ "url", "path", "size" }], "args": [...] } } }
+// Audio: browsers start every AudioContext suspended until the user
+// interacts with the page. Keep track of the contexts the engine's OpenAL
+// creates and resume them on the first click, key press or touch.
+// window.qzAudio also counts started buffer sources (a quick way to see
+// that sound effects and music are actually playing).
+window.qzAudio = { contexts: [], started: 0 };
+(function () {
+  const Real = window.AudioContext || window.webkitAudioContext;
+  if (!Real) return;
+  function Tracked(...args) { const c = new Real(...args); qzAudio.contexts.push(c); return c; }
+  Tracked.prototype = Real.prototype;
+  window.AudioContext = window.webkitAudioContext = Tracked;
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) { qzAudio.started++; return start.apply(this, args); };
+  const resume = () => { for (const c of qzAudio.contexts) if (c.state === 'suspended') c.resume(); };
+  for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, resume, { capture: true });
+})();
+
 const statusEl = document.getElementById('status');
 const progressEl = document.getElementById('progress');
 const overlay = document.getElementById('overlay');

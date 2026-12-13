@@ -21,10 +21,11 @@ FREEDOOM = os.path.join(GAMES, "doom", "freedoom2.wad")
 QCDE = [
     os.path.join(GAMES, "qcde", "wads", "QCDEv3.1_beta_3.pk3"),
     os.path.join(GAMES, "qcde", "wads", "QCDEmaps3.1_beta_3.pk3"),
+    os.path.join(GAMES, "qcde", "wads", "QCDEmus3.0.pk3"),	# music
 ]
 
 COMMON_ARGS = ["-iwad", "/data/freedoom2.wad", "-width", "1280", "-height", "720",
-               "+fullscreen", "0", "+vid_renderer", "1"]
+               "+fullscreen", "0", "+vid_renderer", "1", "+snd_backend", "openal"]
 
 
 def link(src, name):

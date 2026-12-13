@@ -50,7 +50,7 @@ emcc-version = "bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && emcc --ve
 configure-wasm = """bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && \
   emcmake cmake -S engine -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DIMPORT_EXECUTABLES=$PWD/build/native/ImportExecutables.cmake \
-  -DNO_FMOD=ON -DNO_GTK=ON -DNO_OPENAL=ON -DNO_ASM=ON \
+  -DNO_FMOD=ON -DNO_GTK=ON -DNO_OPENAL=OFF -DNO_ASM=ON \
   -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache'"""
 build-wasm = { cmd = "bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && ninja -C build/wasm'", depends-on = ["configure-wasm"] }
 # Assembles build/web (page + engine + symlinked game data) and serves it.
