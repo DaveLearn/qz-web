@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "qcde-web",
+      "runtimeExecutable": "pixi",
+      "runtimeArgs": ["run", "-e", "wasm", "serve-web"],
+      "port": 8080
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q-Zandronum (browser)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  /* The engine renders at its own resolution; CSS scales the canvas to fit. */
+  canvas { display: block; max-width: 100vw; max-height: 100vh; width: auto; height: auto; aspect-ratio: 16 / 9; image-rendering: auto; outline: none; }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #000c; }
+  #overlay.hidden { display: none; }
+  #profiles button { font: inherit; padding: 8px 16px; margin: 0 6px; background: #222; color: #eee; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
+  #profiles button:hover { background: #333; }
+  progress { width: 360px; }
+  #log { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; max-height: 30vh; overflow: auto; font: 12px/1.3 ui-monospace, monospace; color: #9a9; white-space: pre-wrap; pointer-events: none; }
+  #log.hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="overlay">
+  <div id="title">Q-Zandronum in the browser</div>
+  <div id="profiles"></div>
+  <div id="status"></div>
+  <progress id="progress" max="1" value="0" hidden></progress>
+  <div id="hint">Click the game to capture the mouse. Press F12 for the browser console.</div>
+</div>
+<div id="log" class="hidden"></div>
+<script src="q-zandronum.js"></script>
+<script>
+// Data profiles live in manifest.json (written by `pixi run -e wasm stage-web`):
+// { "profiles": { "<name>": { "label": ..., "files": [{ "url", "path", "size" }], "args": [...] } } }
+const statusEl = document.getElementById('status');
+const progressEl = document.getElementById('progress');
+const overlay = document.getElementById('overlay');
+const logEl = document.getElementById('log');
+const showLog = new URLSearchParams(location.search).has('log');
+if (showLog) logEl.classList.remove('hidden');
+
+function log(text) {
+  console.log(text);
+  if (showLog) { logEl.textContent += text + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+}
+
+async function fetchWithProgress(url, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    onBytes(value.length, total);
+  }
+  const data = new Uint8Array(received);
+  let offset = 0;
+  for (const c of chunks) { data.set(c, offset); offset += c.length; }
+  return data;
+}
+
+async function start(profileName, manifest) {
+  const profile = manifest.profiles[profileName];
+  document.getElementById('profiles').hidden = true;
+  progressEl.hidden = false;
+
+  const Module = await createQZandronum({
+    canvas: document.getElementById('canvas'),
+    print: log,
+    printErr: log,
+    locateFile: (p) => p,
+  });
+
+  const totalBytes = profile.files.reduce((n, f) => n + (f.size || 0), 0);
+  let loaded = 0;
+  for (const f of profile.files) {
+    statusEl.textContent = `Downloading ${f.path.split('/').pop()}…`;
+    const data = await fetchWithProgress(f.url, (n) => {
+      loaded += n;
+      progressEl.value = totalBytes ? loaded / totalBytes : 0;
+    });
+    const dir = f.path.substring(0, f.path.lastIndexOf('/'));
+    Module.FS.mkdirTree(dir);
+    Module.FS.writeFile(f.path, data);
+  }
+
+  statusEl.textContent = 'Starting…';
+  overlay.classList.add('hidden');
+  const canvas = document.getElementById('canvas');
+  canvas.focus();
+  // ?map=NAME starts straight into a map (handy for testing).
+  const args = profile.args.slice();
+  const map = new URLSearchParams(location.search).get('map');
+  if (map) args.push('+map', map);
+  log('args: ' + args.join(' '));
+  Module.callMain(args);
+}
+
+(async () => {
+  try {
+    const manifest = await (await fetch('manifest.json')).json();
+    const box = document.getElementById('profiles');
+    for (const [name, p] of Object.entries(manifest.profiles)) {
+      const mb = Math.round(p.files.reduce((n, f) => n + (f.size || 0), 0) / 1048576);
+      const b = document.createElement('button');
+      b.textContent = `${p.label} (${mb} MB)`;
+      b.onclick = () => start(name, manifest).catch((e) => { statusEl.textContent = 'Error: ' + e.message; console.error(e); });
+      box.appendChild(b);
+    }
+    const auto = new URLSearchParams(location.search).get('profile');
+    if (auto && manifest.profiles[auto]) start(auto, manifest);
+  } catch (e) {
+    statusEl.textContent = 'Could not load manifest.json: ' + e.message;
+  }
+})();
+</script>
+</body>
+</html>

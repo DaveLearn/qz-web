@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Assemble build/web: the page, the wasm engine, and the game data.
+
+Game data is symlinked from the installed QCDE Flatpak (Freedoom and QCDE
+pk3s), so nothing large is copied. manifest.json lists what the page should
+download into the engine's virtual filesystem for each profile.
+"""
+import json
+import os
+import shutil
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WASM = os.path.join(ROOT, "build", "wasm")
+OUT = os.path.join(ROOT, "build", "web")
+GAMES = "/var/lib/flatpak/app/net.qcde.QCDE/current/active/files/share/games"
+
+ENGINE_FILES = ["q-zandronum.js", "q-zandronum.wasm"]
+ENGINE_PK3S = ["q-zandronum.pk3", "skulltag_actors.pk3", "brightmaps.pk3"]
+FREEDOOM = os.path.join(GAMES, "doom", "freedoom2.wad")
+QCDE = [
+    os.path.join(GAMES, "qcde", "wads", "QCDEv3.1_beta_3.pk3"),
+    os.path.join(GAMES, "qcde", "wads", "QCDEmaps3.1_beta_3.pk3"),
+]
+
+COMMON_ARGS = ["-iwad", "/data/freedoom2.wad", "-width", "1280", "-height", "720",
+               "+fullscreen", "0", "+vid_renderer", "1"]
+
+
+def link(src, name):
+    dst = os.path.join(OUT, name)
+    if os.path.lexists(dst):
+        os.remove(dst)
+    os.symlink(src, dst)
+
+
+def entry(name, fspath):
+    return {"url": name, "path": fspath, "size": os.path.getsize(os.path.join(OUT, name))}
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "web", "index.html"), os.path.join(OUT, "index.html"))
+    for f in ENGINE_FILES + ENGINE_PK3S:
+        src = os.path.join(WASM, f)
+        if not os.path.exists(src):
+            sys.exit(f"missing {src}: run `pixi run -e wasm build-wasm` first")
+        link(src, f)
+
+    data = {}
+    for path in [FREEDOOM] + QCDE:
+        if not os.path.exists(path):
+            sys.exit(f"missing game data {path}")
+        name = "data-" + os.path.basename(path)
+        link(path, name)
+        data[path] = name
+
+    # Engine pk3s go next to the "executable" (the filesystem root), where
+    # the engine looks for them; game data goes under /data.
+    engine = [entry(f, "/" + f) for f in ENGINE_PK3S]
+    freedoom = engine + [entry(data[FREEDOOM], "/data/freedoom2.wad")]
+    qcde = freedoom + [entry(data[p], "/data/" + os.path.basename(p)) for p in QCDE]
+
+    manifest = {
+        "profiles": {
+            "freedoom": {"label": "Freedoom", "files": freedoom, "args": COMMON_ARGS + ["-warp", "01"]},
+            "qcde": {
+                "label": "QCDE 3.1 beta 3",
+                "files": qcde,
+                "args": COMMON_ARGS + ["-file"] + ["/data/" + os.path.basename(p) for p in QCDE],
+            },
+        }
+    }
+    with open(os.path.join(OUT, "manifest.json"), "w") as f:
+        json.dump(manifest, f, indent=2)
+    print(f"staged {OUT}")
+
+
+if __name__ == "__main__":
+    main()

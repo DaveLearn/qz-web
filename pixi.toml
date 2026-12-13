@@ -38,12 +38,24 @@ mpg123 = ">=1.34.1,<2"
 # `pixi run -e wasm setup-emsdk`. emsdk bundles its own LLVM, Node and Binaryen.
 [feature.wasm.dependencies]
 git = "*"
+ccache = ">=4.14.4,<5"
 
 [feature.wasm.tasks]
 setup-emsdk = """test -d .emsdk || git clone https://github.com/emscripten-core/emsdk.git .emsdk;
   cd .emsdk && git fetch --tags -q && git checkout -q 7.0.5 &&
   ./emsdk install 7.0.5 && ./emsdk activate 7.0.5"""
 emcc-version = "bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && emcc --version | head -1'"
+# Cross-compiles with emsdk. The engine's build-time tools (lemon, re2c,
+# zipdir, updaterevision) come from the native build, so build that first.
+configure-wasm = """bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && \
+  emcmake cmake -S engine -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DIMPORT_EXECUTABLES=$PWD/build/native/ImportExecutables.cmake \
+  -DNO_FMOD=ON -DNO_GTK=ON -DNO_OPENAL=ON -DNO_ASM=ON \
+  -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache'"""
+build-wasm = { cmd = "bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && ninja -C build/wasm'", depends-on = ["configure-wasm"] }
+# Assembles build/web (page + engine + symlinked game data) and serves it.
+stage-web = "python3 web/stage.py"
+serve-web = { cmd = "python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web", depends-on = ["stage-web"] }
 
 [environments]
 default = { features = ["native"], solve-group = "default" }
