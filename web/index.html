@@ -82,8 +82,33 @@
 //   join=<code>&h=<host peer id>   join a hosted game (from the invite link)
 //   via=torrent     WebRTC signalling over BitTorrent trackers (default Nostr)
 //   lan=1           no STUN: only players on the same network can connect
+//   frametimes      record per-frame work time (qzFrameReport() in the console);
+//                   on a host, qzServer.postMessage({type:'stats'}) reports the server loop
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
+
+// ?frametimes: record how long each requestAnimationFrame callback (one
+// engine frame) takes, and the gaps between them, in window.qzFrames.
+// qzFrameReport() summarises them.
+if (params.has('frametimes')) {
+  const raf = window.requestAnimationFrame.bind(window);
+  window.qzFrames = [];
+  let last = 0;
+  window.requestAnimationFrame = (cb) => raf((t) => {
+    const t0 = performance.now();
+    cb(t);
+    const t1 = performance.now();
+    qzFrames.push([t0, t1 - t0, last ? t0 - last : 0]);
+    if (qzFrames.length > 20000) qzFrames.splice(0, 10000);
+    last = t0;
+  });
+  window.qzFrameReport = (sinceMs = 0) => {
+    const f = qzFrames.filter((x) => x[0] >= sinceMs).map((x) => x[1]).sort((a, b) => a - b);
+    const pct = (p) => f.length ? +f[Math.min(f.length - 1, Math.floor(p * f.length))].toFixed(2) : null;
+    return { frames: f.length, median: pct(0.5), p95: pct(0.95), p99: pct(0.99), max: pct(1),
+             over16: f.filter((x) => x > 16.7).length, over20: f.filter((x) => x > 20).length };
+  };
+}
 const canvas = $('canvas'), stage = $('stage');
 
 // --- Audio -------------------------------------------------------------

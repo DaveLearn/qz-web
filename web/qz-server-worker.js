@@ -15,6 +15,21 @@
 
 let Module = null;
 
+// Loop timing, for {type: 'stats'}: the engine's main loop runs on
+// setTimeout here, so time each timer callback.
+const loopStats = { calls: 0, busy: 0, max: 0, slow: 0, since: performance.now() };
+{
+  const st = self.setTimeout.bind(self);
+  self.setTimeout = (fn, ms, ...a) => st(() => {
+    const t0 = performance.now();
+    fn(...a);
+    const d = performance.now() - t0;
+    loopStats.calls++; loopStats.busy += d;
+    if (d > loopStats.max) loopStats.max = d;
+    if (d > 28) loopStats.slow++;
+  }, ms);
+}
+
 function log(text) { postMessage({ type: 'log', text }); }
 
 // WORKERFS reads each request with its own synchronous Blob slice, and the
@@ -94,6 +109,11 @@ onmessage = (e) => {
     start(msg).catch((err) => postMessage({ type: 'error', text: String(err && err.stack || err) }));
   } else if (msg.type === 'packet') {
     if (Module && Module.qznet) Module.qznet.inbox.push({ from: msg.from, data: msg.data });
+  } else if (msg.type === 'stats') {
+    const secs = (performance.now() - loopStats.since) / 1000;
+    postMessage({ type: 'stats', calls: loopStats.calls, perSec: +(loopStats.calls / secs).toFixed(1),
+                  busyPct: +(100 * loopStats.busy / (secs * 1000)).toFixed(1), maxMs: +loopStats.max.toFixed(1), over28ms: loopStats.slow });
+    Object.assign(loopStats, { calls: 0, busy: 0, max: 0, slow: 0, since: performance.now() });
   } else if (msg.type === 'command' && Module) {
     Module.ccall('qz_command', null, ['string'], [msg.text]);
   }
