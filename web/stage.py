@@ -89,11 +89,19 @@ def main():
     manifest = {
         "build": h.hexdigest()[:12],
         "profiles": {
-            "freedoom": {"label": "Freedoom", "files": freedoom, "args": COMMON_ARGS + ["-warp", "01"]},
+            "freedoom": {"label": "Freedoom", "files": freedoom, "args": COMMON_ARGS + ["-warp", "01"],
+                         "host": {"maps": [f"MAP{i:02d}" for i in range(1, 33)], "fraglimit": 20, "timelimit": 10}},
             "qcde": {
                 "label": "QCDE 3.1 beta 3",
                 "files": qcde,
                 "args": COMMON_ARGS + ["-file"] + ["/data/" + os.path.basename(p) for p in QCDE],
+                # Hosting defaults follow QCDE's own server setup (its
+                # Doomseeker tmpserver.ini): deathmatch, 50 frags, 10 min.
+                "host": {
+                    "maps": [f"QCDE{i:02d}" for i in range(1, 51)] + ["QCDF01", "QCDF02"] + [f"QCDL{i:02d}" for i in range(1, 14)],
+                    "fraglimit": 50, "timelimit": 10,
+                    "args": ["+sv_showItemTimers", "true", "+sv_railjump", "false", "+sv_showStackLeft", "true"],
+                },
                 "userFiles": {
                     "downloads": [
                         {"url": "https://qzandronum.com/builds/download/qcde/Linux%20amd64/",

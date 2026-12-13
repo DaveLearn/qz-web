@@ -10,7 +10,7 @@
   /* The game fills the window; its render resolution follows the window
      size (see fitResolution), so there is no letterboxing. */
   #stage { position: fixed; inset: 0; background: #000; }
-  #canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; outline: none; }
+  #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; }
   #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; z-index: 3; }
   #loader.hidden { display: none; }
   #loader h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; }
@@ -25,6 +25,16 @@
   #userfiles .ready { color: #6c6; } #userfiles .missing { color: #db5; }
   #userfiles .msg { margin-top: 8px; color: #aaa; min-height: 1.2em; }
   #profiles[hidden] { display: none; }
+  #hostcfg { max-width: 560px; margin: 16px auto 0; padding: 12px 16px; border: 1px solid #444; border-radius: 8px; text-align: left; font-size: 14px; color: #ccc; }
+  #hostcfg[hidden] { display: none; }
+  #hostcfg .grid { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin: 10px 0; }
+  #hostcfg select, #hostcfg input[type=number] { background: #111; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 4px 6px; font: inherit; }
+  #hostcfg input[type=number] { width: 6em; }
+  #hostcfg .hint { color: #888; font-size: 13px; }
+  #svconsole { position: fixed; right: 12px; top: 52px; width: min(560px, 90vw); z-index: 3; background: #000d; border: 1px solid #444; border-radius: 6px; }
+  #svconsole[hidden] { display: none; }
+  #svconsole pre { margin: 0; padding: 8px 10px; max-height: 40vh; overflow: auto; font: 12px/1.35 ui-monospace, monospace; color: #9a9; white-space: pre-wrap; }
+  #svconsole input { width: 100%; box-sizing: border-box; background: #111; color: #ddd; border: 0; border-top: 1px solid #444; padding: 8px 10px; font: 13px ui-monospace, monospace; }
   #hostopt { display: block; margin-top: 14px; color: #aaa; font-size: 14px; }
   #hostopt[hidden] { display: none; }
   #profiles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
@@ -50,13 +60,15 @@
   <h1>Q-Zandronum in the browser</h1>
   <div id="profiles"></div>
   <div id="userfiles" hidden></div>
+  <div id="hostcfg" hidden></div>
   <label id="hostopt"><input type="checkbox" id="hostgame"> Host a multiplayer game (you get a link to invite others)</label>
   <progress id="progress" max="1" value="0" hidden></progress>
   <div id="status"></div>
   <div id="error"></div>
 </div>
 <div id="capture" class="hidden">Click to play &middot; Esc releases the mouse</div>
-<div id="toolbar" class="hidden"><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
+<div id="svconsole" hidden><pre></pre><input placeholder="Server command, e.g. map QCDE05 · fraglimit 30 · addbot · kick_idx 2" autocomplete="off" spellcheck="false"></div>
+<div id="toolbar" class="hidden"><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
 <div id="log" class="hidden"></div>
 <script>
 'use strict';
@@ -495,6 +507,24 @@ function scheduleResize() {
 }
 new ResizeObserver(scheduleResize).observe(stage);
 
+// Show the canvas at its own aspect ratio, centred, with black bars on the
+// sides or top and bottom (never stretched). The render size follows the
+// window after a short delay (above), and some sizes can't match exactly,
+// so the displayed size is fitted to whatever the engine actually renders.
+function fitCanvas() {
+  const cw = canvas.width, ch = canvas.height, sw = stage.clientWidth, sh = stage.clientHeight;
+  if (!cw || !ch || !sw || !sh) return;
+  const k = Math.min(sw / cw, sh / ch);
+  const w = Math.round(cw * k), h = Math.round(ch * k);
+  const want = { width: w + 'px', height: h + 'px', left: Math.floor((sw - w) / 2) + 'px', top: Math.floor((sh - h) / 2) + 'px' };
+  for (const [prop, v] of Object.entries(want)) {
+    if (canvas.style.getPropertyValue(prop) !== v || canvas.style.getPropertyPriority(prop) !== 'important')
+      canvas.style.setProperty(prop, v, 'important');   // beats sizes the engine's SDL layer sets
+  }
+}
+new ResizeObserver(fitCanvas).observe(stage);
+new MutationObserver(fitCanvas).observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'style'] });
+
 // --- Start a profile ---------------------------------------------------
 // --- Multiplayer over WebRTC --------------------------------------------
 // The host shares an invite link. Trystero passes the WebRTC connection
@@ -571,10 +601,99 @@ function connectToHost(code, hostId) {
   });
 }
 
+// Host settings, asked before a hosted game starts. Resolves with
+// {map, args} for the server.
+const GAME_MODES = [
+  ['deathmatch', 'Deathmatch'], ['teamplay', 'Team deathmatch'], ['duel', 'Duel'],
+  ['ctf', 'Capture the flag'], ['lastmanstanding', 'Last man standing'], ['teamlms', 'Team last man standing'],
+  ['cooperative', 'Co-op'], ['survival', 'Survival co-op'],
+];
+// Server arguments for host settings o = {mode, map, frags, time, bots,
+// instagib, rotate}.
+function hostArgs(profile, o) {
+  const h = profile.host || { maps: [o.map] };
+  const args = ['+' + o.mode, '1', '+fraglimit', String(o.frags), '+timelimit', String(o.time)];
+  if (o.mode === 'ctf') args.push('+pointlimit', '5');
+  if (o.bots > 0) args.push('+sv_minplayers', String(o.bots));
+  if (o.instagib) args.push('+instagib', '1');
+  if (o.rotate) {
+    args.push('+sv_maprotation', '1');
+    const i = Math.max(0, h.maps.indexOf(o.map));
+    for (const m of h.maps.slice(i).concat(h.maps.slice(0, i))) args.push('+addmap', m);
+  }
+  return args.concat(h.args || []);
+}
+
+function defaultHostSettings(profile) {
+  const h = profile.host || { maps: ['MAP01'], fraglimit: 20, timelimit: 10 };
+  const map = (params.get('map') || h.maps[0]).toUpperCase();
+  return { map, args: hostArgs(profile, { mode: 'deathmatch', map, frags: h.fraglimit, time: h.timelimit, bots: 0, instagib: false, rotate: true }) };
+}
+
+function hostSettings(profile) {
+  const h = profile.host || { maps: ['MAP01'], fraglimit: 20, timelimit: 10 };
+  const panel = $('hostcfg');
+  const first = params.get('map') && h.maps.includes(params.get('map').toUpperCase()) ? params.get('map').toUpperCase() : h.maps[0];
+  panel.innerHTML = `<b>Host a ${profile.label} game</b>
+    <div class="grid">
+      <label for="hc-mode">Mode</label><select id="hc-mode">${GAME_MODES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+      <label for="hc-map">First map</label><select id="hc-map">${h.maps.map((m) => `<option${m === first ? ' selected' : ''}>${m}</option>`).join('')}</select>
+      <label for="hc-frags">Frag limit</label><span><input id="hc-frags" type="number" min="0" value="${h.fraglimit}"> <span class="hint">0 = none</span></span>
+      <label for="hc-time">Time limit</label><span><input id="hc-time" type="number" min="0" value="${h.timelimit}"> minutes</span>
+      <label for="hc-bots">Bots</label><span><input id="hc-bots" type="number" min="0" max="16" value="0"> <span class="hint">fill up to this many players with bots</span></span>
+      <span></span><label><input type="checkbox" id="hc-instagib"> Instagib (one-shot kills)</label>
+      <span></span><label><input type="checkbox" id="hc-rotate" checked> Go on to the next map when a match ends</label>
+    </div>
+    <button id="hc-start">Start hosting</button>
+    <div class="hint" style="margin-top:8px">Players join as spectators: press Use (Space) to enter the match. You can change settings later with the Server console button.</div>`;
+  panel.hidden = false;
+  return new Promise((resolve) => {
+    $('hc-start').onclick = () => {
+      const num = (id) => Math.max(0, parseInt($(id).value, 10) || 0);
+      const map = $('hc-map').value;
+      panel.hidden = true;
+      resolve({ map, args: hostArgs(profile, { mode: $('hc-mode').value, map, frags: num('hc-frags'), time: num('hc-time'),
+                                               bots: num('hc-bots'), instagib: $('hc-instagib').checked, rotate: $('hc-rotate').checked }) });
+    };
+  });
+}
+
+// The host's server console: a toolbar button opens it; output is the
+// server's recent console lines.
+function setupServerConsole(worker) {
+  const box = $('svconsole'), out = box.querySelector('pre'), input = box.querySelector('input');
+  const lines = [];
+  worker.addEventListener('message', (e) => {
+    if (e.data.type !== 'log') return;
+    lines.push(e.data.text);
+    if (lines.length > 200) lines.shift();
+    if (!box.hidden) { out.textContent = lines.join('\n'); out.scrollTop = out.scrollHeight; }
+  });
+  $('svbutton').hidden = false;
+  $('svbutton').onclick = () => {
+    box.hidden = !box.hidden;
+    if (!box.hidden) {
+      if (document.pointerLockElement) document.exitPointerLock();
+      out.textContent = lines.join('\n'); out.scrollTop = out.scrollHeight;
+      input.focus();
+    }
+  };
+  // Keep typing here away from the game's keyboard handlers.
+  for (const t of ['keydown', 'keyup', 'keypress']) input.addEventListener(t, (e) => e.stopPropagation());
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { box.hidden = true; canvas.focus(); return; }
+    if (e.key !== 'Enter' || !input.value.trim()) return;
+    lines.push('> ' + input.value.trim());
+    worker.postMessage({ type: 'command', text: input.value.trim() });
+    input.value = '';
+    out.textContent = lines.join('\n'); out.scrollTop = out.scrollHeight;
+  });
+}
+
 // Starts the server Worker for a hosted game and routes packets between it,
 // this page's client and (later) remote players. URL options: map=<lump>,
 // sv=<server args, space separated>.
-function startServer(Module, manifest, profile, files) {
+function startServer(Module, manifest, profile, files, settings) {
   const v = manifest.build ? `?v=${manifest.build}` : '';
   const worker = new Worker('qz-server-worker.js' + v);
   window.qzServer = worker;
@@ -583,16 +702,19 @@ function startServer(Module, manifest, profile, files) {
     if (e.data.type === 'log') log('[server] ' + e.data.text);
     else if (e.data.type === 'error') log('[server] ERROR: ' + e.data.text);
   });
-  const map = params.get('map') || (profile.args.includes('/data/QCDEv3.1_beta_3.pk3') ? 'QCDE01' : 'MAP01');
-  const extra = (params.get('sv') || '').split(' ').filter(Boolean);
+  setupServerConsole(worker);
+  settings = settings || defaultHostSettings(profile);
+  const map = settings.map;
+  const extra = settings.args.concat((params.get('sv') || '').split(' ').filter(Boolean));
   worker.postMessage({ type: 'start', build: manifest.build, files, args: qzServerArgs(profile.args, map, extra) });
 }
 
-async function start(profileName, manifest) {
+async function start(profileName, manifest, hostConfig) {
   const profile = manifest.profiles[profileName];
   $('profiles').hidden = true;
   $('hostopt').hidden = true;
   $('userfiles').hidden = true;
+  $('hostcfg').hidden = true;
   const progressEl = $('progress'), statusEl = $('status');
   progressEl.hidden = false;
 
@@ -655,7 +777,7 @@ async function start(profileName, manifest) {
   if (params.get('extra')) args.push(...params.get('extra').split(' ').filter(Boolean));
   if (hosting) {
     args.splice(0, args.length, ...qzJoinArgs(args));
-    startServer(Module, manifest, profile, serverFiles);
+    startServer(Module, manifest, profile, serverFiles, hostConfig);
     hostNetRoom(qzRouter, profileName).catch((e) => log('[net] ' + e));
   } else if (joining) {
     args.splice(0, args.length, ...qzJoinArgs(args));
@@ -698,7 +820,10 @@ async function start(profileName, manifest) {
       $('profiles').hidden = true;
       $('hostopt').hidden = true;
       await ensureUserFiles(manifest.profiles[name], store);
-      await start(name, manifest);
+      // Hosting from the menu asks for game settings; ?host in the URL
+      // (scripts, tests) uses the defaults.
+      const hostConfig = params.has('host') && !params.has('profile') ? await hostSettings(manifest.profiles[name]) : null;
+      await start(name, manifest, hostConfig);
     };
     for (const [name, p] of Object.entries(manifest.profiles)) {
       const mb = Math.round(p.files.filter((f) => !f.user).reduce((n, f) => n + (f.size || 0), 0) / 1048576);
