@@ -3,40 +3,62 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Q-Zandronum (browser)</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
-  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  /* The engine renders at its own resolution; CSS scales the canvas to fit. */
-  canvas { display: block; max-width: 100vw; max-height: 100vh; width: auto; height: auto; aspect-ratio: 16 / 9; image-rendering: auto; outline: none; }
-  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #000c; }
-  #overlay.hidden { display: none; }
-  #profiles button { font: inherit; padding: 8px 16px; margin: 0 6px; background: #222; color: #eee; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
-  #profiles button:hover { background: #333; }
-  progress { width: 360px; }
-  #log { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; max-height: 30vh; overflow: auto; font: 12px/1.3 ui-monospace, monospace; color: #9a9; white-space: pre-wrap; pointer-events: none; }
+  /* The game fills the window; its render resolution follows the window
+     size (see fitResolution), so there is no letterboxing. */
+  #stage { position: fixed; inset: 0; background: #000; }
+  #canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; outline: none; }
+  #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; z-index: 3; }
+  #loader.hidden { display: none; }
+  #loader h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; }
+  #profiles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; padding: 8px 16px; background: #1d1d1f; color: #eee; border: 1px solid #555; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #2a2a2e; }
+  progress { width: min(420px, 80vw); height: 8px; accent-color: #c33; }
+  #status { min-height: 1.4em; color: #aaa; }
+  #error { color: #f77; max-width: 80vw; white-space: pre-wrap; }
+  /* Shown while the game runs but the mouse isn't captured. */
+  #capture { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 18px; border-radius: 8px;
+             background: #000b; border: 1px solid #fff3; color: #eee; cursor: pointer; z-index: 2; user-select: none; }
+  #capture.hidden, #toolbar.hidden { display: none; }
+  #toolbar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 2; }
+  #toolbar button { padding: 6px 10px; background: #000a; }
+  #log { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; max-height: 30vh; overflow: auto; font: 12px/1.3 ui-monospace, monospace;
+         color: #9a9; white-space: pre-wrap; pointer-events: none; z-index: 4; }
   #log.hidden { display: none; }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
-<div id="overlay">
-  <div id="title">Q-Zandronum in the browser</div>
+<div id="loader">
+  <h1>Q-Zandronum in the browser</h1>
   <div id="profiles"></div>
-  <div id="status"></div>
   <progress id="progress" max="1" value="0" hidden></progress>
-  <div id="hint">Click the game to capture the mouse. Press F12 for the browser console.</div>
+  <div id="status"></div>
+  <div id="error"></div>
 </div>
+<div id="capture" class="hidden">Click to play &middot; Esc releases the mouse</div>
+<div id="toolbar" class="hidden"><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
 <div id="log" class="hidden"></div>
-<script src="q-zandronum.js"></script>
 <script>
-// Data profiles live in manifest.json (written by `pixi run -e wasm stage-web`):
-// { "profiles": { "<name>": { "label": ..., "files": [{ "url", "path", "size" }], "args": [...] } } }
-// Audio: browsers start every AudioContext suspended until the user
-// interacts with the page. Keep track of the contexts the engine's OpenAL
-// creates and resume them on the first click, key press or touch.
-// window.qzAudio also counts started buffer sources (a quick way to see
-// that sound effects and music are actually playing).
+'use strict';
+// URL options:
+//   profile=<name>  start a profile from manifest.json without the menu
+//   map=<name>      start on a map            log     show engine output
+//   stats           renderer stats every 2 s  extra=  extra engine args
+//   env=A=1,B=2     environment variables     autoshot=N  screenshot at tic N
+//   nocache / clearcache                      game-data cache control
+const params = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas'), stage = $('stage');
+
+// --- Audio -------------------------------------------------------------
+// Browsers start every AudioContext suspended until the user interacts.
+// Track the contexts the engine's OpenAL creates and resume them on the
+// first click/key/touch. qzAudio.started counts started buffer sources.
 window.qzAudio = { contexts: [], started: 0 };
 (function () {
   const Real = window.AudioContext || window.webkitAudioContext;
@@ -50,22 +72,32 @@ window.qzAudio = { contexts: [], started: 0 };
   for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, resume, { capture: true });
 })();
 
-const statusEl = document.getElementById('status');
-const progressEl = document.getElementById('progress');
-const overlay = document.getElementById('overlay');
-const logEl = document.getElementById('log');
-const showLog = new URLSearchParams(location.search).has('log');
-if (showLog) logEl.classList.remove('hidden');
-
+// --- Logging -----------------------------------------------------------
+const logEl = $('log');
+if (params.has('log')) logEl.classList.remove('hidden');
 function log(text) {
   console.log(text);
-  if (showLog) { logEl.textContent += text + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+  if (params.has('log')) { logEl.textContent += text + '\n'; logEl.scrollTop = logEl.scrollHeight; }
 }
 
+// --- Render resolution -------------------------------------------------
+// Render at the window's size in device pixels so nothing is letterboxed
+// or blurry, capped so huge/HiDPI screens don't render millions of pixels
+// more than needed.
+const MAX_PIXELS = 2560 * 1440;
+function fitResolution() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let w = stage.clientWidth * dpr, h = stage.clientHeight * dpr;
+  const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
+  w = Math.max(320, Math.round(w * scale / 2) * 2);
+  h = Math.max(200, Math.round(h * scale / 2) * 2);
+  return [w, h];
+}
+
+// --- Downloads and the game-data cache ---------------------------------
 async function fetchWithProgress(url, onBytes) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 0;
   const reader = res.body.getReader();
   const chunks = [];
   let received = 0;
@@ -74,7 +106,7 @@ async function fetchWithProgress(url, onBytes) {
     if (done) break;
     chunks.push(value);
     received += value.length;
-    onBytes(value.length, total);
+    onBytes(value.length);
   }
   const data = new Uint8Array(received);
   let offset = 0;
@@ -82,28 +114,25 @@ async function fetchWithProgress(url, onBytes) {
   return data;
 }
 
-// Game data cache in OPFS (navigator.storage.getDirectory()).
+// Game data is cached in the Origin Private File System (OPFS), keyed by
+// <url>.<size>.<mtime>, so only new or changed files are downloaded.
 async function openDataStore(clear) {
   if (!navigator.storage || !navigator.storage.getDirectory) return null;
   try {
     const root = await navigator.storage.getDirectory();
     if (clear) await root.removeEntry('qz-gamedata', { recursive: true }).catch(() => {});
     const dir = await root.getDirectoryHandle('qz-gamedata', { create: true });
-    // Ask the browser not to evict the cache under storage pressure.
     if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
     return {
       async read(key) {
-        try {
-          const file = await (await dir.getFileHandle(key)).getFile();
-          return new Uint8Array(await file.arrayBuffer());
-        } catch (e) { return null; }
+        try { return new Uint8Array(await (await (await dir.getFileHandle(key)).getFile()).arrayBuffer()); }
+        catch (e) { return null; }
       },
       async write(key, url, data) {
         try {
           const w = await (await dir.getFileHandle(key, { create: true })).createWritable();
           await w.write(data);
           await w.close();
-          // Remove older versions of the same file.
           for await (const entry of dir.keys()) {
             if (entry !== key && entry.startsWith(url + '.')) await dir.removeEntry(entry);
           }
@@ -116,76 +145,120 @@ async function openDataStore(clear) {
   }
 }
 
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+// --- Mouse capture and fullscreen --------------------------------------
+// The engine only listens to the mouse while it is captured (pointer lock).
+// Clicking the game captures it; Esc releases it (a browser rule).
+function captureMouse() {
+  if (document.pointerLockElement === canvas) return;
+  canvas.focus();
+  const fallback = () => {
+    const q = canvas.requestPointerLock();
+    if (q && q.catch) q.catch((e) => console.warn('Pointer lock refused:', e.message));
+  };
+  // Not every browser supports raw (unadjusted) movement; fall back.
+  try {
+    const p = canvas.requestPointerLock({ unadjustedMovement: true });
+    if (p && p.catch) p.catch(fallback);
+  } catch (e) { fallback(); }
+}
+function updateCaptureUI() {
+  const locked = document.pointerLockElement === canvas;
+  $('capture').classList.toggle('hidden', locked || !window.qz);
+  $('toolbar').classList.toggle('hidden', locked || !window.qz);
+}
+document.addEventListener('pointerlockchange', updateCaptureUI);
+canvas.addEventListener('mousedown', captureMouse);
+$('capture').addEventListener('click', captureMouse);
+$('fullscreen').addEventListener('click', async () => {
+  try { await stage.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { console.warn(e); }
+  // In fullscreen, Chromium browsers can hand Esc to the game (Keyboard
+  // Lock API); the browser then uses "hold Esc" to leave. Elsewhere Esc
+  // keeps releasing the mouse.
+  if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+  captureMouse();
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+});
+
+// Keep the render resolution in step with the window (and fullscreen).
+let resizeTimer = 0, currentSize = '';
+function scheduleResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (!window.qz) return;
+    const [w, h] = fitResolution();
+    if (`${w}x${h}` === currentSize) return;
+    currentSize = `${w}x${h}`;
+    window.qz.ccall('qz_command', null, ['string'], [`vid_setmode ${w} ${h}`]);
+  }, 200);
+}
+new ResizeObserver(scheduleResize).observe(stage);
+
+// --- Start a profile ---------------------------------------------------
 async function start(profileName, manifest) {
   const profile = manifest.profiles[profileName];
-  const params = new URLSearchParams(location.search);
-  document.getElementById('profiles').hidden = true;
+  $('profiles').hidden = true;
+  const progressEl = $('progress'), statusEl = $('status');
   progressEl.hidden = false;
 
-  const tStart = performance.now();
+  // The build id busts caches whenever the engine is rebuilt.
+  const v = manifest.build ? `?v=${manifest.build}` : '';
+  statusEl.textContent = 'Loading engine…';
+  await loadScript('q-zandronum.js' + v);
   const Module = await createQZandronum({
-    // ?stats prints renderer statistics (fps, draw calls) every two seconds.
-    // ?env=NAME=VALUE,NAME2=VALUE2 sets environment variables (debug switches).
+    canvas,
+    print: log,
+    printErr: log,
+    locateFile: (p) => p + v,
     preRun: [(M) => {
       if (params.has('stats')) M.ENV.GLES_STATS = '1';
       for (const kv of (params.get('env') || '').split(',').filter(Boolean)) {
         const i = kv.indexOf('='); M.ENV[i < 0 ? kv : kv.slice(0, i)] = i < 0 ? '1' : kv.slice(i + 1);
       }
     }],
-    canvas: document.getElementById('canvas'),
-    print: log,
-    printErr: log,
-    locateFile: (p) => p,
   });
 
-  console.log(`[load] engine module ready in ${Math.round(performance.now() - tStart)} ms`);
   const totalBytes = profile.files.reduce((n, f) => n + (f.size || 0), 0);
   let loaded = 0;
-  // Game data is cached in the Origin Private File System (OPFS), which
-  // handles files of hundreds of MB (Cache Storage refuses entries that big
-  // in some browsers). Each file is stored as <url>.<size>.<mtime>, so only
-  // new or changed files are downloaded. ?nocache skips the cache;
-  // ?clearcache empties it first.
   const store = params.has('nocache') ? null : await openDataStore(params.has('clearcache'));
   for (const f of profile.files) {
     const name = f.path.split('/').pop();
     const key = `${f.url}.${f.size}.${f.mtime || 0}`;
-    const tFile = performance.now();
     let data = store ? await store.read(key) : null;
     if (data) {
       statusEl.textContent = `Loading ${name} from cache…`;
       loaded += data.length;
-      progressEl.value = totalBytes ? loaded / totalBytes : 0;
     } else {
       statusEl.textContent = `Downloading ${name}…`;
-      data = await fetchWithProgress(f.url, (n) => {
-        loaded += n;
-        progressEl.value = totalBytes ? loaded / totalBytes : 0;
-      });
+      data = await fetchWithProgress(f.url, (n) => { loaded += n; progressEl.value = totalBytes ? loaded / totalBytes : 0; });
       if (store) await store.write(key, f.url, data);
     }
-    const dir = f.path.substring(0, f.path.lastIndexOf('/'));
-    Module.FS.mkdirTree(dir);
-    // canOwn: MEMFS keeps this buffer instead of copying it (saves a full
-    // copy of every pk3).
-    Module.FS.writeFile(f.path, data, { canOwn: true });
-    console.log(`[load] ${name}: ${Math.round(data.length / 1048576)} MB in ${Math.round(performance.now() - tFile)} ms`);
+    progressEl.value = totalBytes ? loaded / totalBytes : 0;
+    Module.FS.mkdirTree(f.path.substring(0, f.path.lastIndexOf('/')));
+    Module.FS.writeFile(f.path, data, { canOwn: true });	// MEMFS keeps the buffer, no copy
   }
 
-  statusEl.textContent = 'Starting…';
-  overlay.classList.add('hidden');
-  const canvas = document.getElementById('canvas');
-  canvas.focus();
-  // ?map=NAME starts straight into a map (handy for testing).
-  const args = profile.args.slice();
-  const map = new URLSearchParams(location.search).get('map');
-  if (map) args.push('+map', map);
-  // ?extra=... appends engine arguments (space-separated), for debugging.
-  const extra = new URLSearchParams(location.search).get('extra');
-  if (extra) args.push(...extra.split(' ').filter(Boolean));
-  // ?autoshot=N: the engine saves a screenshot after N frames and stops;
-  // the page then shows that PNG over the canvas (renderer comparisons).
-  const autoshot = new URLSearchParams(location.search).get('autoshot');
+  // Engine arguments: the profile's, with the resolution fitted to the window.
+  const [w, h] = fitResolution();
+  currentSize = `${w}x${h}`;
+  const args = [];
+  for (let i = 0; i < profile.args.length; i++) {
+    if (profile.args[i] === '-width' || profile.args[i] === '-height') { i++; continue; }
+    args.push(profile.args[i]);
+  }
+  args.push('-width', String(w), '-height', String(h));
+  if (params.get('map')) args.push('+map', params.get('map'));
+  if (params.get('extra')) args.push(...params.get('extra').split(' ').filter(Boolean));
+  const autoshot = params.get('autoshot');
   if (autoshot) {
     args.push('-autoshot', autoshot, '/autoshot.png');
     const timer = setInterval(() => {
@@ -200,26 +273,30 @@ async function start(profileName, manifest) {
       } catch (e) { /* not written yet */ }
     }, 500);
   }
-  window.qz = Module;	// for debugging from the browser console
+
+  window.qz = Module;
+  $('loader').classList.add('hidden');
+  updateCaptureUI();
+  canvas.focus();
   log('args: ' + args.join(' '));
   Module.callMain(args);
 }
 
 (async () => {
   try {
-    const manifest = await (await fetch('manifest.json')).json();
-    const box = document.getElementById('profiles');
+    const manifest = await (await fetch('manifest.json', { cache: 'no-cache' })).json();
+    const box = $('profiles');
     for (const [name, p] of Object.entries(manifest.profiles)) {
       const mb = Math.round(p.files.reduce((n, f) => n + (f.size || 0), 0) / 1048576);
       const b = document.createElement('button');
       b.textContent = `${p.label} (${mb} MB)`;
-      b.onclick = () => start(name, manifest).catch((e) => { statusEl.textContent = 'Error: ' + e.message; console.error(e); });
+      b.onclick = () => start(name, manifest).catch((e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); });
       box.appendChild(b);
     }
-    const auto = new URLSearchParams(location.search).get('profile');
-    if (auto && manifest.profiles[auto]) start(auto, manifest);
+    const auto = params.get('profile');
+    if (auto && manifest.profiles[auto]) start(auto, manifest).catch((e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); });
   } catch (e) {
-    statusEl.textContent = 'Could not load manifest.json: ' + e.message;
+    $('error').textContent = 'Could not load manifest.json: ' + e.message;
   }
 })();
 </script>

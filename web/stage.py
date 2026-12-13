@@ -5,6 +5,7 @@ Game data is symlinked from the installed QCDE Flatpak (Freedoom and QCDE
 pk3s), so nothing large is copied. manifest.json lists what the page should
 download into the engine's virtual filesystem for each profile.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -65,7 +66,14 @@ def main():
     freedoom = engine + [entry(data[FREEDOOM], "/data/freedoom2.wad")]
     qcde = freedoom + [entry(data[p], "/data/" + os.path.basename(p)) for p in QCDE]
 
+    # Build id: changes whenever the engine is rebuilt. The page appends it
+    # to the engine's URLs so browsers and CDNs never serve a stale build.
+    h = hashlib.sha1()
+    for f in ENGINE_FILES:
+        with open(os.path.join(WASM, f), "rb") as fh:
+            h.update(fh.read())
     manifest = {
+        "build": h.hexdigest()[:12],
         "profiles": {
             "freedoom": {"label": "Freedoom", "files": freedoom, "args": COMMON_ARGS + ["-warp", "01"]},
             "qcde": {
