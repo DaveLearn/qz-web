@@ -43,11 +43,13 @@
   progress { width: min(420px, 80vw); height: 8px; accent-color: #c33; }
   #status { min-height: 1.4em; color: #aaa; }
   #error { color: #f77; max-width: 80vw; white-space: pre-wrap; }
-  /* Shown while the game runs but the mouse isn't captured. */
-  #capture { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 18px; border-radius: 8px;
-             background: #000b; border: 1px solid #fff3; color: #eee; cursor: pointer; z-index: 2; user-select: none; }
+  /* Covers the game while it runs without the mouse: the game gets no keys or mouse until clicked. */
+  #capture { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+             background: #0008; color: #eee; cursor: pointer; z-index: 2; user-select: none; text-align: center; }
+  #capture b { font-size: 28px; font-weight: 600; padding: 12px 28px; border: 1px solid #fff5; border-radius: 10px; background: #0007; }
+  #capture span { font-size: 14px; color: #ccc; text-shadow: 0 1px 2px #000; }
   #capture.hidden, #toolbar.hidden { display: none; }
-  #toolbar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 2; }
+  #toolbar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 3; }
   #toolbar button { padding: 6px 10px; background: #000a; }
   #log { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; max-height: 30vh; overflow: auto; font: 12px/1.3 ui-monospace, monospace;
          color: #9a9; white-space: pre-wrap; pointer-events: none; z-index: 4; }
@@ -66,7 +68,7 @@
   <div id="status"></div>
   <div id="error"></div>
 </div>
-<div id="capture" class="hidden">Click to play &middot; Esc releases the mouse</div>
+<div id="capture" class="hidden"><b>Click to play</b><span>Backspace opens the game menu &middot; Esc gives you back the mouse and keyboard</span></div>
 <div id="svconsole" hidden><pre></pre><input placeholder="Server command, e.g. map QCDE05 · fraglimit 30 · addbot · kick_idx 2" autocomplete="off" spellcheck="false"></div>
 <div id="toolbar" class="hidden"><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
 <div id="log" class="hidden"></div>
@@ -498,10 +500,41 @@ function captureMouse() {
     if (p && p.catch) p.catch(fallback);
   } catch (e) { fallback(); }
 }
+// Keys only reach the game while it has the mouse, so typing elsewhere on
+// the page (or browser shortcuts) never ends up in the game. Key releases
+// still go through so nothing stays held down.
+function gameHasInput() { return document.pointerLockElement === canvas; }
+let lastGameEsc = 0, releasingOnPurpose = false;
+for (const t of ['keydown', 'keypress']) {
+  window.addEventListener(t, (e) => {
+    if (!window.qz || e.target.closest?.('input, textarea, select')) return;
+    if (gameHasInput()) { if (e.key === 'Escape') lastGameEsc = performance.now(); return; }
+    e.stopPropagation();
+  }, { capture: true });
+}
+// Let page code release the mouse without that counting as the player's Esc.
+function releaseMouse() {
+  if (!document.pointerLockElement) return;
+  releasingOnPurpose = true;
+  document.exitPointerLock();
+}
+let wasLocked = false;
 function updateCaptureUI() {
-  const locked = document.pointerLockElement === canvas;
+  const locked = gameHasInput();
   $('capture').classList.toggle('hidden', locked || !window.qz);
   $('toolbar').classList.toggle('hidden', locked || !window.qz);
+  // Browsers release the mouse on Esc themselves and keep that Esc from the
+  // game. If a game menu is open, the engine backs out of it as Esc would
+  // (outside menus Backspace opens the menu instead). Skipped when the
+  // release came from switching away, from the page itself, or when the game
+  // did see the Esc (fullscreen keyboard lock).
+  if (wasLocked && !locked && window.qz && !releasingOnPurpose && document.hasFocus()
+      && document.visibilityState === 'visible' && performance.now() - lastGameEsc > 300
+      && window.qz._I_BrowserEscReleased) {
+    window.qz._I_BrowserEscReleased();
+  }
+  wasLocked = locked;
+  releasingOnPurpose = false;
 }
 document.addEventListener('pointerlockchange', updateCaptureUI);
 canvas.addEventListener('mousedown', captureMouse);
@@ -698,7 +731,7 @@ function setupServerConsole(worker) {
   $('svbutton').onclick = () => {
     box.hidden = !box.hidden;
     if (!box.hidden) {
-      if (document.pointerLockElement) document.exitPointerLock();
+      releaseMouse();
       out.textContent = lines.join('\n'); out.scrollTop = out.scrollHeight;
       input.focus();
     }
