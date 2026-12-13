@@ -74,7 +74,11 @@ def main():
     # the engine looks for them; game data goes under /data.
     engine = [entry(f, "/" + f) for f in ENGINE_PK3S]
     freedoom = engine + [entry(data[FREEDOOM], "/data/freedoom2.wad")]
-    qcde = freedoom + [entry(data[p], "/data/" + os.path.basename(p)) for p in QCDE]
+    # QCDE's own files are supplied by each player (downloaded from the QCDE
+    # site and dropped onto the page); they're marked "user" so a public
+    # build can leave them out. The local dev server still serves them.
+    qcde = freedoom + [dict(entry(data[p], "/data/" + os.path.basename(p)), user=True, name=os.path.basename(p))
+                       for p in QCDE]
 
     # Build id: changes whenever the engine is rebuilt. The page appends it
     # to the engine's URLs so browsers and CDNs never serve a stale build.
@@ -90,6 +94,10 @@ def main():
                 "label": "QCDE 3.1 beta 3",
                 "files": qcde,
                 "args": COMMON_ARGS + ["-file"] + ["/data/" + os.path.basename(p) for p in QCDE],
+                "userFiles": {
+                    "download": "https://qzandronum.com/builds/download/qcde/Linux%20amd64/",
+                    "downloadLabel": "Download QCDE 3.1 beta 3 from qzandronum.com (1.1 GB .tar.gz)",
+                },
             },
         }
     }

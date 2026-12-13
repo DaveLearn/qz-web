@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble a Freedoom-only build of the browser game for GitHub Pages.
+"""Assemble a public build of the browser game for GitHub Pages.
 
 Writes build/nettest-site/play/ (the Pages checkout that publish_nettest.sh
 pushes): the game page, multiplayer scripts, both engines (client and
-server), the engine pk3s, freedoom2.wad, a manifest with just the Freedoom
-profile, and the licences, including where to get the engine source (the
+server), the engine pk3s, freedoom2.wad, a manifest with the Freedoom and
+QCDE profiles (QCDE's own files are not included: players supply them),
+and the licences, including where to get the engine source (the
 Zandronum licence requires that for binary distributions).
 
 Run `pixi run -e wasm stage-web` first so build/web is current.
@@ -28,6 +29,9 @@ PAGE_FILES = ["index.html", "qznet.js", "qz-server-worker.js",
 def main():
     manifest = json.load(open(os.path.join(WEB, "manifest.json")))
     profile = manifest["profiles"]["freedoom"]
+    # QCDE is offered too, but its own files (marked "user") aren't
+    # published: each player downloads QCDE and drops it onto the page.
+    qcde = manifest["profiles"].get("qcde")
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
     os.makedirs(OUT)
@@ -38,10 +42,14 @@ def main():
             sys.exit(f"missing {src}: build both engines and run stage-web first")
         shutil.copyfile(src, os.path.join(OUT, f))   # follows symlinks
     shutil.copytree(os.path.join(WEB, "vendor"), os.path.join(OUT, "vendor"))
-    for f in profile["files"]:
-        shutil.copyfile(os.path.join(WEB, f["url"]), os.path.join(OUT, f["url"]))
+    for f in profile["files"] + (qcde["files"] if qcde else []):
+        if not f.get("user") and not os.path.exists(os.path.join(OUT, f["url"])):
+            shutil.copyfile(os.path.join(WEB, f["url"]), os.path.join(OUT, f["url"]))
 
-    json.dump({"build": manifest["build"], "profiles": {"freedoom": profile}},
+    profiles = {"freedoom": profile}
+    if qcde:
+        profiles["qcde"] = qcde
+    json.dump({"build": manifest["build"], "profiles": profiles},
               open(os.path.join(OUT, "manifest.json"), "w"), indent=1)
 
     lic = os.path.join(OUT, "licenses")
