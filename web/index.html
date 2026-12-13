@@ -266,6 +266,53 @@ async function readTar(stream, onEntry) {
   }
 }
 
+// Lists a zip's files from its central directory: [{name, method, csize,
+// size, offset}]. Reads only the end of the File, not the whole archive.
+async function zipEntries(file) {
+  const tailLen = Math.min(file.size, 65536 + 22);
+  const tail = new DataView(await file.slice(file.size - tailLen).arrayBuffer());
+  let eocd = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip file');
+  let count = tail.getUint16(eocd + 10, true);
+  let cdSize = tail.getUint32(eocd + 12, true), cdOffset = tail.getUint32(eocd + 16, true);
+  if (cdOffset === 0xffffffff && eocd >= 20 && tail.getUint32(eocd - 20, true) === 0x07064b50) {   // zip64
+    const z = new DataView(await file.slice(Number(tail.getBigUint64(eocd - 12, true)), file.size).arrayBuffer());
+    count = Number(z.getBigUint64(32, true)); cdSize = Number(z.getBigUint64(40, true)); cdOffset = Number(z.getBigUint64(48, true));
+  }
+  const cd = new DataView(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+  const out = [];
+  for (let p = 0, n = 0; n < count && cd.getUint32(p, true) === 0x02014b50; n++) {
+    const nameLen = cd.getUint16(p + 28, true), extraLen = cd.getUint16(p + 30, true), commentLen = cd.getUint16(p + 32, true);
+    const e = { method: cd.getUint16(p + 10, true), csize: cd.getUint32(p + 20, true), size: cd.getUint32(p + 24, true), offset: cd.getUint32(p + 42, true),
+                name: new TextDecoder().decode(new Uint8Array(cd.buffer, p + 46, nameLen)) };
+    for (let x = p + 46 + nameLen; x + 4 <= p + 46 + nameLen + extraLen;) {   // zip64 extra field
+      const id = cd.getUint16(x, true), len = cd.getUint16(x + 2, true);
+      if (id === 1) {
+        let q = x + 4;
+        if (e.size === 0xffffffff) { e.size = Number(cd.getBigUint64(q, true)); q += 8; }
+        if (e.csize === 0xffffffff) { e.csize = Number(cd.getBigUint64(q, true)); q += 8; }
+        if (e.offset === 0xffffffff) e.offset = Number(cd.getBigUint64(q, true));
+      }
+      x += 4 + len;
+    }
+    out.push(e);
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+
+// A stream of one zip entry's uncompressed bytes (stored or deflated).
+async function zipEntryStream(file, e) {
+  const h = new DataView(await file.slice(e.offset, e.offset + 30).arrayBuffer());
+  if (h.getUint32(0, true) !== 0x04034b50) throw new Error(`bad zip entry ${e.name}`);
+  const start = e.offset + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+  const raw = file.slice(start, start + e.csize).stream();
+  if (e.method === 0) return raw;
+  if (e.method === 8) return raw.pipeThrough(new DecompressionStream('deflate-raw'));
+  throw new Error(`${e.name} uses an unsupported zip compression method (${e.method})`);
+}
+
 // Imports dropped/chosen files for a profile. report(text) shows progress.
 async function importUserFiles(files, profile, store, report) {
   if (!store) throw new Error('This browser has no storage for game files (OPFS).');
@@ -284,6 +331,20 @@ async function importUserFiles(files, profile, store, report) {
       if (file.size !== f.size) { report(`${file.name} is a different version (${file.size} bytes, expected ${f.size}).`); continue; }
       report(`Saving ${file.name}…`);
       await save(f, file.stream());
+    } else if (lower.endsWith('.zip')) {
+      let entries;
+      try { entries = await zipEntries(file); } catch (e) { report(`Could not read ${file.name}: ${e.message}`); continue; }
+      const pk3s = entries.filter((e) => /\.pk3$/i.test(e.name));
+      let found = 0;
+      for (const e of pk3s) {
+        const base = e.name.split('/').pop();
+        const f = wanted.get(base.toLowerCase());
+        if (!f || done.has(f.name) || e.size !== f.size) continue;
+        found++;
+        report(`Unpacking ${base} from ${file.name}…`);
+        await save(f, await zipEntryStream(file, e));
+      }
+      if (!found && pk3s.length) report(`${file.name} has no matching files. Found: ${pk3s.map((e) => e.name.split('/').pop()).join(', ')}.`);
     } else if (/\.(tar\.gz|tgz|tar)$/.test(lower)) {
       let read = 0;
       const counted = file.stream().pipeThrough(new TransformStream({
@@ -310,7 +371,7 @@ async function importUserFiles(files, profile, store, report) {
       if (![...wanted.values()].some((f) => done.has(f.name)) && seen.length)
         report(`${file.name} has no matching files. Found: ${seen.join(', ')}.`);
     } else {
-      report(`Skipped ${file.name}: expected the QCDE .tar.gz or its .pk3 files.`);
+      report(`Skipped ${file.name}: expected the QCDE .tar.gz or .zip, or its .pk3 files.`);
     }
   }
   return done;
@@ -342,9 +403,9 @@ async function ensureUserFiles(profile, store) {
   const panel = $('userfiles');
   const info = profile.userFiles;
   panel.innerHTML = `<b>${profile.label}</b> needs its game files, which aren't hosted here.
-    <ol><li><a href="${info.download}" target="_blank" rel="noopener">${info.downloadLabel}</a></li>
-    <li>Then drop the downloaded .tar.gz (or its .pk3 files) here, or
-      <label class="pick">choose files<input type="file" multiple accept=".gz,.tgz,.tar,.pk3"></label>.
+    <ol><li>Download it: ${info.downloads.map((d) => `<a href="${d.url}" target="_blank" rel="noopener">${d.label}</a>`).join(' or ')}.</li>
+    <li>Then drop the downloaded file (or its .pk3 files) here, or
+      <label class="pick">choose files<input type="file" multiple accept=".gz,.tgz,.tar,.zip,.pk3"></label>.
       They're kept in this browser, so you only do this once.</li></ol>
     <ul></ul><div class="msg"></div>`;
   panel.hidden = false;

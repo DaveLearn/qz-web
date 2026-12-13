@@ -95,8 +95,12 @@ def main():
                 "files": qcde,
                 "args": COMMON_ARGS + ["-file"] + ["/data/" + os.path.basename(p) for p in QCDE],
                 "userFiles": {
-                    "download": "https://qzandronum.com/builds/download/qcde/Linux%20amd64/",
-                    "downloadLabel": "Download QCDE 3.1 beta 3 from qzandronum.com (1.1 GB .tar.gz)",
+                    "downloads": [
+                        {"url": "https://qzandronum.com/builds/download/qcde/Linux%20amd64/",
+                         "label": "qzandronum.com (1.1 GB .tar.gz)"},
+                        {"url": "https://www.moddb.com/mods/quake-champions-doom-edition/downloads/qcde-v31-beta-mod-files-only",
+                         "label": "ModDB (975 MB .zip)"},
+                    ],
                 },
             },
         }
