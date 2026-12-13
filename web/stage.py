@@ -45,7 +45,15 @@ def entry(name, fspath):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for page in ("index.html", "nettest.html"):
+    # The multiplayer host's server (optional until it's built everywhere).
+    server_dir = os.path.join(ROOT, "build", "wasm-server")
+    for f in ("q-zandronum-server.js", "q-zandronum-server.wasm"):
+        if os.path.exists(os.path.join(server_dir, f)):
+            src = os.path.join(server_dir, f)
+            dst = os.path.join(OUT, f)
+            if os.path.lexists(dst): os.remove(dst)
+            os.symlink(src, dst)
+    for page in ("index.html", "nettest.html", "servertest.html", "qz-server-worker.js"):
         shutil.copy(os.path.join(ROOT, "web", page), os.path.join(OUT, page))
     shutil.copytree(os.path.join(ROOT, "web", "vendor"), os.path.join(OUT, "vendor"), dirs_exist_ok=True)
     for f in ENGINE_FILES + ENGINE_PK3S:

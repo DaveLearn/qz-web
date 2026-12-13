@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Q-Zandronum server test</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #ddd; font: 14px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 10px 14px; border-bottom: 1px solid #333; display: flex; gap: 12px; align-items: center; }
+  #log { flex: 1; overflow: auto; margin: 0; padding: 10px 14px; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+  form { display: flex; border-top: 1px solid #333; }
+  input { flex: 1; background: #0c0c0c; color: #ddd; border: 0; padding: 10px 14px; font: 13px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header><b>Server test</b> <span id="status">Starting…</span></header>
+<pre id="log"></pre>
+<form id="cmd"><input id="input" placeholder="Server console command (e.g. map MAP02, sv_maxclients 8)" autocomplete="off"></form>
+<script>
+// Starts the server-only engine in a Web Worker, as the multiplayer host
+// will. URL options: profile=<name> (default freedoom), map=<lump>, extra=<args>.
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+window.qzServerLog = [];
+function log(text) {
+  qzServerLog.push(text);
+  if (qzServerLog.length > 5000) qzServerLog.shift();
+  const el = $('log');
+  el.textContent += text + '\n';
+  if (el.textContent.length > 200000) el.textContent = el.textContent.slice(-100000);
+  el.scrollTop = el.scrollHeight;
+}
+
+// Same cache as the game page: OPFS directory qz-gamedata, key <url>.<size>.<mtime>.
+async function getBlob(f) {
+  const key = `${f.url}.${f.size}.${f.mtime || 0}`;
+  try {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('qz-gamedata');
+    return await (await dir.getFileHandle(key)).getFile();
+  } catch (e) {
+    $('status').textContent = `Downloading ${f.url}…`;
+    return await (await fetch(f.url)).blob();
+  }
+}
+
+// Client-only options in the profile that the server doesn't take.
+const CLIENT_ONLY = { '-width': 1, '-height': 1, '+fullscreen': 1, '+vid_renderer': 1, '+snd_backend': 1, '-warp': 1 };
+
+(async () => {
+  const manifest = await (await fetch('manifest.json', { cache: 'no-cache' })).json();
+  const name = params.get('profile') || 'freedoom';
+  const profile = manifest.profiles[name];
+  const files = [];
+  for (const f of profile.files) files.push({ path: f.path, blob: await getBlob(f) });
+
+  const args = [];
+  for (let i = 0; i < profile.args.length; i++) {
+    if (CLIENT_ONLY[profile.args[i]] !== undefined) { i += CLIENT_ONLY[profile.args[i]]; continue; }
+    args.push(profile.args[i]);
+  }
+  args.push('+map', params.get('map') || (name === 'qcde' ? 'QCDE01' : 'MAP01'));
+  if (params.get('extra')) args.push(...params.get('extra').split(' ').filter(Boolean));
+
+  const worker = new Worker('qz-server-worker.js' + (manifest.build ? `?v=${manifest.build}` : ''));
+  window.qzServer = worker;
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'log') log(m.text);
+    else if (m.type === 'started') $('status').textContent = `Running (${profile.label})`;
+    else if (m.type === 'error') { $('status').textContent = 'Error'; log('ERROR: ' + m.text); }
+  };
+  worker.onerror = (e) => { $('status').textContent = 'Error'; log('WORKER ERROR: ' + e.message); };
+  $('status').textContent = 'Loading engine…';
+  worker.postMessage({ type: 'start', build: manifest.build, files, args });
+
+  $('cmd').onsubmit = (e) => {
+    e.preventDefault();
+    const text = $('input').value.trim();
+    if (!text) return;
+    log('> ' + text);
+    worker.postMessage({ type: 'command', text });
+    $('input').value = '';
+  };
+})().catch((e) => { $('status').textContent = 'Error'; log('ERROR: ' + (e.stack || e)); });
+</script>
+</body>
+</html>
