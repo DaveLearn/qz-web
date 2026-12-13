@@ -64,12 +64,47 @@ async function fetchWithProgress(url, onBytes) {
   return data;
 }
 
+// Game data cache in OPFS (navigator.storage.getDirectory()).
+async function openDataStore(clear) {
+  if (!navigator.storage || !navigator.storage.getDirectory) return null;
+  try {
+    const root = await navigator.storage.getDirectory();
+    if (clear) await root.removeEntry('qz-gamedata', { recursive: true }).catch(() => {});
+    const dir = await root.getDirectoryHandle('qz-gamedata', { create: true });
+    // Ask the browser not to evict the cache under storage pressure.
+    if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    return {
+      async read(key) {
+        try {
+          const file = await (await dir.getFileHandle(key)).getFile();
+          return new Uint8Array(await file.arrayBuffer());
+        } catch (e) { return null; }
+      },
+      async write(key, url, data) {
+        try {
+          const w = await (await dir.getFileHandle(key, { create: true })).createWritable();
+          await w.write(data);
+          await w.close();
+          // Remove older versions of the same file.
+          for await (const entry of dir.keys()) {
+            if (entry !== key && entry.startsWith(url + '.')) await dir.removeEntry(entry);
+          }
+        } catch (e) { console.warn('Could not cache ' + url + ':', e); }
+      },
+    };
+  } catch (e) {
+    console.warn('OPFS unavailable, not caching game data:', e);
+    return null;
+  }
+}
+
 async function start(profileName, manifest) {
   const profile = manifest.profiles[profileName];
+  const params = new URLSearchParams(location.search);
   document.getElementById('profiles').hidden = true;
   progressEl.hidden = false;
 
-  const params = new URLSearchParams(location.search);
+  const tStart = performance.now();
   const Module = await createQZandronum({
     // ?stats prints renderer statistics (fps, draw calls) every two seconds.
     // ?env=NAME=VALUE,NAME2=VALUE2 sets environment variables (debug switches).
@@ -85,17 +120,38 @@ async function start(profileName, manifest) {
     locateFile: (p) => p,
   });
 
+  console.log(`[load] engine module ready in ${Math.round(performance.now() - tStart)} ms`);
   const totalBytes = profile.files.reduce((n, f) => n + (f.size || 0), 0);
   let loaded = 0;
+  // Game data is cached in the Origin Private File System (OPFS), which
+  // handles files of hundreds of MB (Cache Storage refuses entries that big
+  // in some browsers). Each file is stored as <url>.<size>.<mtime>, so only
+  // new or changed files are downloaded. ?nocache skips the cache;
+  // ?clearcache empties it first.
+  const store = params.has('nocache') ? null : await openDataStore(params.has('clearcache'));
   for (const f of profile.files) {
-    statusEl.textContent = `Downloading ${f.path.split('/').pop()}…`;
-    const data = await fetchWithProgress(f.url, (n) => {
-      loaded += n;
+    const name = f.path.split('/').pop();
+    const key = `${f.url}.${f.size}.${f.mtime || 0}`;
+    const tFile = performance.now();
+    let data = store ? await store.read(key) : null;
+    if (data) {
+      statusEl.textContent = `Loading ${name} from cache…`;
+      loaded += data.length;
       progressEl.value = totalBytes ? loaded / totalBytes : 0;
-    });
+    } else {
+      statusEl.textContent = `Downloading ${name}…`;
+      data = await fetchWithProgress(f.url, (n) => {
+        loaded += n;
+        progressEl.value = totalBytes ? loaded / totalBytes : 0;
+      });
+      if (store) await store.write(key, f.url, data);
+    }
     const dir = f.path.substring(0, f.path.lastIndexOf('/'));
     Module.FS.mkdirTree(dir);
-    Module.FS.writeFile(f.path, data);
+    // canOwn: MEMFS keeps this buffer instead of copying it (saves a full
+    // copy of every pk3).
+    Module.FS.writeFile(f.path, data, { canOwn: true });
+    console.log(`[load] ${name}: ${Math.round(data.length / 1048576)} MB in ${Math.round(performance.now() - tFile)} ms`);
   }
 
   statusEl.textContent = 'Starting…';

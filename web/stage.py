@@ -35,7 +35,10 @@ def link(src, name):
 
 
 def entry(name, fspath):
-    return {"url": name, "path": fspath, "size": os.path.getsize(os.path.join(OUT, name))}
+    st = os.stat(os.path.join(OUT, name))
+    # size + mtime form the cache key in the page, so a changed file is
+    # downloaded again while unchanged files load from the browser cache.
+    return {"url": name, "path": fspath, "size": st.st_size, "mtime": int(st.st_mtime)}
 
 
 def main():
