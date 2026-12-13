@@ -69,7 +69,16 @@ async function start(profileName, manifest) {
   document.getElementById('profiles').hidden = true;
   progressEl.hidden = false;
 
+  const params = new URLSearchParams(location.search);
   const Module = await createQZandronum({
+    // ?stats prints renderer statistics (fps, draw calls) every two seconds.
+    // ?env=NAME=VALUE,NAME2=VALUE2 sets environment variables (debug switches).
+    preRun: [(M) => {
+      if (params.has('stats')) M.ENV.GLES_STATS = '1';
+      for (const kv of (params.get('env') || '').split(',').filter(Boolean)) {
+        const i = kv.indexOf('='); M.ENV[i < 0 ? kv : kv.slice(0, i)] = i < 0 ? '1' : kv.slice(i + 1);
+      }
+    }],
     canvas: document.getElementById('canvas'),
     print: log,
     printErr: log,
