@@ -142,7 +142,7 @@
   </section>
   <div id="error"></div>
 </div>
-<div id="capture" class="hidden"><b>Click to play</b><span>Backspace opens the game menu &middot; Esc gives you back the mouse and keyboard</span></div>
+<div id="capture" class="hidden"><b>Click to play</b><span>Shift+Backspace opens and closes the game menu &middot; Esc gives you back the mouse and keyboard</span></div>
 <div id="svconsole" hidden><pre></pre><input placeholder="Server command, e.g. map QCDE05 · fraglimit 30 · addbot · kick_idx 2" autocomplete="off" spellcheck="false"></div>
 <div id="toolbar" class="hidden"><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
 <div id="log" class="hidden"></div>
@@ -582,7 +582,15 @@ let lastGameEsc = 0, releasingOnPurpose = false;
 for (const t of ['keydown', 'keypress']) {
   window.addEventListener(t, (e) => {
     if (!window.qz || e.target.closest?.('input, textarea, select')) return;
-    if (gameHasInput()) { if (e.key === 'Escape') lastGameEsc = performance.now(); return; }
+    if (gameHasInput()) {
+      if (e.key === 'Escape') lastGameEsc = performance.now();
+      // Shift+Backspace opens and closes the game menu (Esc can't: the
+      // browser keeps it). The engine says no while the player is typing.
+      if (t === 'keydown' && e.key === 'Backspace' && e.shiftKey && window.qz._I_BrowserMenuKey && window.qz._I_BrowserMenuKey()) {
+        e.stopPropagation(); e.preventDefault();
+      }
+      return;
+    }
     e.stopPropagation();
   }, { capture: true });
 }
