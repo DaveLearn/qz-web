@@ -97,6 +97,27 @@ async function start(profileName, manifest) {
   const args = profile.args.slice();
   const map = new URLSearchParams(location.search).get('map');
   if (map) args.push('+map', map);
+  // ?extra=... appends engine arguments (space-separated), for debugging.
+  const extra = new URLSearchParams(location.search).get('extra');
+  if (extra) args.push(...extra.split(' ').filter(Boolean));
+  // ?autoshot=N: the engine saves a screenshot after N frames and stops;
+  // the page then shows that PNG over the canvas (renderer comparisons).
+  const autoshot = new URLSearchParams(location.search).get('autoshot');
+  if (autoshot) {
+    args.push('-autoshot', autoshot, '/autoshot.png');
+    const timer = setInterval(() => {
+      try {
+        const png = Module.FS.readFile('/autoshot.png');
+        clearInterval(timer);
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+        img.id = 'autoshot';
+        img.style.cssText = 'position:fixed;inset:0;margin:auto;max-width:100vw;max-height:100vh;z-index:10';
+        document.body.appendChild(img);
+      } catch (e) { /* not written yet */ }
+    }, 500);
+  }
+  window.qz = Module;	// for debugging from the browser console
   log('args: ' + args.join(' '));
   Module.callMain(args);
 }
