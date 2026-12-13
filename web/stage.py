@@ -70,6 +70,11 @@ def main():
         link(path, name)
         data[path] = name
 
+    # Freedoom's menu art for the page's Freedoom screen.
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(ROOT, "web", "extract_freedoom_ui.py"), FREEDOOM,
+                    os.path.join(OUT, "ui", "freedoom")], check=True)
+
     # Engine pk3s go next to the "executable" (the filesystem root), where
     # the engine looks for them; game data goes under /data.
     engine = [entry(f, "/" + f) for f in ENGINE_PK3S]
@@ -99,7 +104,7 @@ def main():
                 # Doomseeker tmpserver.ini): deathmatch, 50 frags, 10 min.
                 "host": {
                     "maps": [f"QCDE{i:02d}" for i in range(1, 51)] + ["QCDF01", "QCDF02"] + [f"QCDL{i:02d}" for i in range(1, 14)],
-                    "fraglimit": 50, "timelimit": 10,
+                    "fraglimit": 20, "timelimit": 10, "bots": 2,
                     "args": ["+sv_showItemTimers", "true", "+sv_railjump", "false", "+sv_showStackLeft", "true"],
                 },
                 "userFiles": {

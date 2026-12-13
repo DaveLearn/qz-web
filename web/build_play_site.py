@@ -42,6 +42,7 @@ def main():
             sys.exit(f"missing {src}: build both engines and run stage-web first")
         shutil.copyfile(src, os.path.join(OUT, f))   # follows symlinks
     shutil.copytree(os.path.join(WEB, "vendor"), os.path.join(OUT, "vendor"))
+    shutil.copytree(os.path.join(WEB, "ui"), os.path.join(OUT, "ui"))
     for f in profile["files"] + (qcde["files"] if qcde else []):
         if not f.get("user") and not os.path.exists(os.path.join(OUT, f["url"])):
             shutil.copyfile(os.path.join(WEB, f["url"]), os.path.join(OUT, f["url"]))

@@ -11,38 +11,102 @@
      size (see fitResolution), so there is no letterboxing. */
   #stage { position: fixed; inset: 0; background: #000; }
   #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; }
-  #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; z-index: 3; }
+  /* ---- Menu screens (before the game starts) ---- */
+  #loader { position: fixed; inset: 0; z-index: 3; background: #000; overflow: hidden; }
   #loader.hidden { display: none; }
-  #loader h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; }
-  #userfiles { max-width: 560px; margin: 16px auto 0; padding: 12px 16px; border: 1px solid #444; border-radius: 8px; text-align: left; font-size: 14px; color: #ccc; }
-  #userfiles[hidden] { display: none; }
-  #userfiles.drag { border-color: #6af; background: #6af1; }
-  #userfiles ol { margin: 8px 0; padding-left: 20px; } #userfiles li { margin: 4px 0; }
-  #userfiles a { color: #8bf; }
-  #userfiles .pick { color: #8bf; text-decoration: underline; cursor: pointer; }
-  #userfiles .pick input { display: none; }
-  #userfiles ul { list-style: none; padding: 0; margin: 8px 0 0; font: 13px ui-monospace, monospace; }
-  #userfiles .ready { color: #6c6; } #userfiles .missing { color: #db5; }
-  #userfiles .msg { margin-top: 8px; color: #aaa; min-height: 1.2em; }
-  #profiles[hidden] { display: none; }
-  #hostcfg { max-width: 560px; margin: 16px auto 0; padding: 12px 16px; border: 1px solid #444; border-radius: 8px; text-align: left; font-size: 14px; color: #ccc; }
-  #hostcfg[hidden] { display: none; }
-  #hostcfg .grid { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin: 10px 0; }
-  #hostcfg select, #hostcfg input[type=number] { background: #111; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 4px 6px; font: inherit; }
-  #hostcfg input[type=number] { width: 6em; }
-  #hostcfg .hint { color: #888; font-size: 13px; }
+  .screen { position: absolute; inset: 0; }
+  #loader .screen[hidden] { display: none !important; }
+  .pix { image-rendering: pixelated; image-rendering: crisp-edges; }
+  #error { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 90vw; color: #ff8a80; white-space: pre-wrap; text-align: center;
+           text-shadow: 0 1px 3px #000; z-index: 5; }
+  button { font: inherit; padding: 8px 16px; background: #1d1d1f; color: #eee; border: 1px solid #555; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #2a2a2e; }
+
+  /* Landing: pick a game */
+  #home { display: flex; }
+  #home .pick { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+                text-decoration: none; color: #ddd; overflow: hidden; transition: flex-grow .35s ease, filter .35s; outline: none; }
+  #home .pick::before { content: ""; position: absolute; inset: 0; background: var(--bg) center / cover no-repeat; transform: scale(1.04);
+                        transition: transform .6s ease, filter .35s; filter: brightness(.45) saturate(.9); }
+  #home .pick > * { position: relative; }
+  #home:hover .pick, #home:focus-within .pick { filter: brightness(.6); }
+  #home .pick:hover, #home .pick:focus-visible { flex-grow: 1.35; filter: none; }
+  #home .pick:hover::before, #home .pick:focus-visible::before { transform: scale(1); filter: brightness(.7); }
+  #home .fd { --bg: url(ui/freedoom/bossback.png); border-right: 2px solid #000; }
+  #home .fd::before { image-rendering: pixelated; }
+  #home .fd .logo { width: min(36vw, 480px); }
+  #home .qc { --bg: radial-gradient(70% 60% at 50% 110%, #ff6a1a55, transparent 70%), linear-gradient(160deg, #1c1a19, #070707); }
+  #home .qc.art::before { filter: blur(10px) brightness(.4); }
+  #home .qc.art:hover::before, #home .qc.art:focus-visible::before { filter: blur(6px) brightness(.55); }
+  #home .qc img.logo { -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent); mask-image: radial-gradient(closest-side, #000 72%, transparent); }
+  #home .qc .logo { width: min(36vw, 460px); filter: drop-shadow(0 8px 30px #000); }
+  #home .qc .wordmark { font: 900 clamp(54px, 9vw, 120px)/.9 Impact, "Arial Narrow", sans-serif; letter-spacing: .02em; color: #d9d6d2;
+                        text-shadow: 0 2px 0 #000, 0 0 40px #ff5a1f66; }
+  #home .qc .wordmark b { color: #e0331b; }
+  #home .sub { font: 600 13px/1.4 system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: #ccc; text-shadow: 0 1px 3px #000; text-align: center; }
+  #home .sub small { display: block; letter-spacing: .1em; text-transform: none; color: #999; font-weight: 400; margin-top: 4px; }
+  #home .foot { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 12px; color: #777; pointer-events: none; }
+  #home .foot a { color: #999; pointer-events: auto; }
+  @media (max-width: 700px) { #home { flex-direction: column; } #home .fd { border-right: 0; border-bottom: 2px solid #000; } #home .pick .logo { width: 70vw; } }
+
+  /* Freedoom: the game's own menu, drawn on a 320x200 canvas shown at 4:3 */
+  #fdscreen { display: flex; align-items: center; justify-content: center; background: #000; }
+  #fdcanvas { height: min(100vh, 75vw); aspect-ratio: 4 / 3; outline: none; cursor: default; }
+
+  /* QCDE */
+  #qcscreen { overflow-y: auto; background: radial-gradient(80% 45% at 50% 105%, #ff5a1f30, transparent 70%), #0a0909; color: #ddd; }
+  #qcscreen .banner { position: relative; height: clamp(170px, 34vh, 330px); background: var(--banner, none) center 35% / cover no-repeat;
+                      -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+  #qcscreen .title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #qcscreen.art .title { display: none; }
+  #qcscreen .title b { font: 900 clamp(48px, 8vw, 96px)/.9 Impact, "Arial Narrow", sans-serif; color: #d9d6d2; text-shadow: 0 0 40px #ff5a1f55; }
+  #qcscreen .title b i { font-style: normal; color: #e0331b; }
+  #qcscreen .title span { margin-top: 8px; letter-spacing: .3em; font-size: 13px; color: #aaa; text-transform: uppercase; }
+  #qcscreen .back { position: absolute; left: 14px; top: 14px; z-index: 2; }
+  .qcbody { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 16px 48px; }
+  .qcbtn { width: 336px; height: 72px; max-width: 86vw; padding: 0; border: 0; border-radius: 0; background-color: transparent; background-image: var(--img); background-size: 100% 100%; background-repeat: no-repeat; background-position: center;
+           display: flex; align-items: center; justify-content: center; color: #e8dccb; font: 700 20px system-ui; letter-spacing: .08em; text-transform: uppercase; }
+  .qcbtn:hover, .qcbtn:focus-visible { background-color: transparent; background-image: var(--img-s); background-size: 100% 100%; background-repeat: no-repeat; outline: none; }
+  .qcbtn.small { width: 140px; height: 40px; font-size: 13px; }
+  .qcbtn canvas { height: 46%; }
+  .qcbtn.small canvas { height: 44%; }
+  #qcscreen:not(.art) .qcbtn { background: linear-gradient(#3a3836, #1c1b1a); border: 1px solid #555; box-shadow: inset 0 -3px 0 #ff5a1f; }
+  #qcscreen:not(.art) .qcbtn:hover { box-shadow: inset 0 -3px 0 #ffa04a, 0 0 24px #ff5a1f44; }
+  #qcmenu[hidden] { display: none !important; }
+  .qcpanel { width: min(620px, 92vw); box-sizing: border-box; padding: 20px 22px; background: linear-gradient(#1b1a19ee, #111010ee); border: 1px solid #3a3634;
+             border-top: 2px solid #ff6a1a; box-shadow: 0 20px 50px #000a; font-size: 15px; color: #d6d0c8; }
+  .qcpanel > b:first-child { display: block; font: 900 26px Impact, "Arial Narrow", sans-serif; letter-spacing: .03em; color: #eee; margin-bottom: 8px; text-transform: uppercase; }
+  .qcpanel a { color: #ff9a4a; }
+  #userfiles[hidden], #hostcfg[hidden] { display: none; }
+  #userfiles ol { margin: 10px 0; padding-left: 22px; } #userfiles li { margin: 6px 0; }
+  #userfiles .pick { color: #ff9a4a; text-decoration: underline; cursor: pointer; } #userfiles .pick input { display: none; }
+  #userfiles ul { list-style: none; margin: 12px 0 0; padding: 12px 14px; font: 13px ui-monospace, monospace; border: 1px dashed #ffffff30; background: #0006; }
+  #userfiles.drag ul { border-color: #ff6a1a; background: #ff6a1a14; }
+  #userfiles .ready { color: #7c7; } #userfiles .missing { color: #e7b35a; }
+  #userfiles .msg { margin-top: 10px; color: #aaa; min-height: 1.2em; }
+  #hostcfg .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; margin: 4px 0;
+                  background: linear-gradient(90deg, #ffffff10, #ffffff04); border-left: 2px solid transparent; }
+  #hostcfg .row:hover { border-left-color: #ff6a1a; }
+  #hostcfg .row canvas { height: 20px; }
+  #hostcfg .val { display: flex; align-items: center; gap: 8px; }
+  #hostcfg .val span { min-width: 150px; text-align: center; display: flex; justify-content: center; }
+  #hostcfg .arrow { width: 28px; height: 28px; padding: 0; border: 1px solid #555; border-radius: 3px; background: #161515; color: #ff9a4a; font-size: 12px; }
+  #hostcfg .arrow:hover { border-color: #ff6a1a; background: #2a1d14; }
+  #hostcfg .actions { display: flex; justify-content: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+  #hostcfg .hint { margin-top: 12px; color: #8d8780; font-size: 13px; text-align: center; }
+
+  /* Loading */
+  #loadscreen { display: flex; align-items: center; justify-content: center; background: var(--bg, #000) center / cover no-repeat; }
+  #loader[data-game=freedoom] #loadscreen { --bg: linear-gradient(#000a, #000a), url(ui/freedoom/titlepic.png); image-rendering: pixelated; }
+  #loadbox { width: min(460px, 86vw); text-align: center; padding: 18px 20px; background: #000b; border: 1px solid #ffffff22; }
+  progress { width: 100%; height: 6px; border: 0; background: #ffffff1a; appearance: none; -webkit-appearance: none; }
+  progress::-webkit-progress-bar { background: #ffffff1a; } progress::-webkit-progress-value { background: #e0331b; } progress::-moz-progress-bar { background: #e0331b; }
+  #loader[data-game=qcde] progress::-webkit-progress-value { background: #ff6a1a; } #loader[data-game=qcde] progress::-moz-progress-bar { background: #ff6a1a; }
+  #status { min-height: 1.4em; color: #ccc; margin-top: 10px; }
   #svconsole { position: fixed; right: 12px; top: 52px; width: min(560px, 90vw); z-index: 3; background: #000d; border: 1px solid #444; border-radius: 6px; }
   #svconsole[hidden] { display: none; }
   #svconsole pre { margin: 0; padding: 8px 10px; max-height: 40vh; overflow: auto; font: 12px/1.35 ui-monospace, monospace; color: #9a9; white-space: pre-wrap; }
   #svconsole input { width: 100%; box-sizing: border-box; background: #111; color: #ddd; border: 0; border-top: 1px solid #444; padding: 8px 10px; font: 13px ui-monospace, monospace; }
-  #hostopt { display: block; margin-top: 14px; color: #aaa; font-size: 14px; }
-  #hostopt[hidden] { display: none; }
-  #profiles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-  button { font: inherit; padding: 8px 16px; background: #1d1d1f; color: #eee; border: 1px solid #555; border-radius: 6px; cursor: pointer; }
-  button:hover { background: #2a2a2e; }
-  progress { width: min(420px, 80vw); height: 8px; accent-color: #c33; }
-  #status { min-height: 1.4em; color: #aaa; }
-  #error { color: #f77; max-width: 80vw; white-space: pre-wrap; }
   /* Covers the game while it runs without the mouse: the game gets no keys or mouse until clicked. */
   #capture { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
              background: #0008; color: #eee; cursor: pointer; z-index: 2; user-select: none; text-align: center; }
@@ -59,13 +123,23 @@
 <body>
 <div id="stage"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
 <div id="loader">
-  <h1>Q-Zandronum in the browser</h1>
-  <div id="profiles"></div>
-  <div id="userfiles" hidden></div>
-  <div id="hostcfg" hidden></div>
-  <label id="hostopt"><input type="checkbox" id="hostgame"> Host a multiplayer game (you get a link to invite others)</label>
-  <progress id="progress" max="1" value="0" hidden></progress>
-  <div id="status"></div>
+  <section id="home" class="screen" hidden>
+    <a class="pick fd" href="#freedoom"><img class="logo pix" src="ui/freedoom/m_doom.png" alt="Freedoom"><span class="sub">Classic Doom<small>Free and included, ready to play</small></span></a>
+    <a class="pick qc" href="#qcde"><span class="wordmark">QC<b>:</b>DE</span><span class="sub">Quake Champions: Doom Edition<small>Uses your own copy of the mod</small></span></a>
+    <div class="foot">Runs in your browser &middot; <a href="SOURCE.md">source &amp; licences</a></div>
+  </section>
+  <section id="fdscreen" class="screen" hidden><canvas id="fdcanvas" class="pix" width="320" height="200" tabindex="0"></canvas></section>
+  <section id="qcscreen" class="screen" hidden>
+    <div class="banner"><div class="title"><b>QC<i>:</i>DE</b><span>Quake Champions: Doom Edition</span></div></div>
+    <div class="qcbody">
+      <div id="userfiles" class="qcpanel" hidden></div>
+      <div id="qcmenu" class="qcbody" hidden></div>
+      <div id="hostcfg" class="qcpanel" hidden></div>
+    </div>
+  </section>
+  <section id="loadscreen" class="screen" hidden>
+    <div id="loadbox"><progress id="progress" max="1" value="0" hidden></progress><div id="status"></div></div>
+  </section>
   <div id="error"></div>
 </div>
 <div id="capture" class="hidden"><b>Click to play</b><span>Backspace opens the game menu &middot; Esc gives you back the mouse and keyboard</span></div>
@@ -685,35 +759,417 @@ function hostArgs(profile, o) {
 function defaultHostSettings(profile) {
   const h = profile.host || { maps: ['MAP01'], fraglimit: 20, timelimit: 10 };
   const map = (params.get('map') || h.maps[0]).toUpperCase();
-  return { map, args: hostArgs(profile, { mode: 'deathmatch', map, frags: h.fraglimit, time: h.timelimit, bots: 0, instagib: false, rotate: true }) };
+  return { map, args: hostArgs(profile, { mode: 'deathmatch', map, frags: h.fraglimit, time: h.timelimit, bots: h.bots || 0, instagib: false, rotate: true }) };
 }
 
-function hostSettings(profile) {
+// Host settings as a list of options, shown by either game's menu.
+function hostOptions(profile) {
   const h = profile.host || { maps: ['MAP01'], fraglimit: 20, timelimit: 10 };
-  const panel = $('hostcfg');
-  const first = params.get('map') && h.maps.includes(params.get('map').toUpperCase()) ? params.get('map').toUpperCase() : h.maps[0];
-  panel.innerHTML = `<b>Host a ${profile.label} game</b>
-    <div class="grid">
-      <label for="hc-mode">Mode</label><select id="hc-mode">${GAME_MODES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
-      <label for="hc-map">First map</label><select id="hc-map">${h.maps.map((m) => `<option${m === first ? ' selected' : ''}>${m}</option>`).join('')}</select>
-      <label for="hc-frags">Frag limit</label><span><input id="hc-frags" type="number" min="0" value="${h.fraglimit}"> <span class="hint">0 = none</span></span>
-      <label for="hc-time">Time limit</label><span><input id="hc-time" type="number" min="0" value="${h.timelimit}"> minutes</span>
-      <label for="hc-bots">Bots</label><span><input id="hc-bots" type="number" min="0" max="16" value="0"> <span class="hint">fill up to this many players with bots</span></span>
-      <span></span><label><input type="checkbox" id="hc-instagib"> Instagib (one-shot kills)</label>
-      <span></span><label><input type="checkbox" id="hc-rotate" checked> Go on to the next map when a match ends</label>
-    </div>
-    <button id="hc-start">Start hosting</button>
-    <div class="hint" style="margin-top:8px">Players join as spectators: press Use (Space) to enter the match. You can change settings later with the Server console button.</div>`;
-  panel.hidden = false;
-  return new Promise((resolve) => {
-    $('hc-start').onclick = () => {
-      const num = (id) => Math.max(0, parseInt($(id).value, 10) || 0);
-      const map = $('hc-map').value;
-      panel.hidden = true;
-      resolve({ map, args: hostArgs(profile, { mode: $('hc-mode').value, map, frags: num('hc-frags'), time: num('hc-time'),
-                                               bots: num('hc-bots'), instagib: $('hc-instagib').checked, rotate: $('hc-rotate').checked }) });
+  const want = (params.get('map') || '').toUpperCase();
+  return [
+    { key: 'mode', label: 'Mode', type: 'list', values: GAME_MODES, value: 'deathmatch' },
+    { key: 'map', label: 'First map', type: 'list', values: h.maps.map((m) => [m, m]), value: h.maps.includes(want) ? want : h.maps[0] },
+    { key: 'frags', label: 'Frag limit', type: 'num', min: 0, max: 500, step: 5, value: h.fraglimit, zero: 'None' },
+    { key: 'time', label: 'Time limit', type: 'num', min: 0, max: 120, step: 1, value: h.timelimit, unit: ' min', zero: 'None' },
+    { key: 'bots', label: 'Bots', type: 'num', min: 0, max: 16, step: 1, value: h.bots || 0, zero: 'None' },
+    { key: 'instagib', label: 'Instagib', type: 'bool', value: false },
+    { key: 'rotate', label: 'Rotate maps', type: 'bool', value: true },
+  ];
+}
+function optionText(o) {
+  if (o.type === 'list') return (o.values.find((v) => v[0] === o.value) || [, o.value])[1];
+  if (o.type === 'bool') return o.value ? 'Yes' : 'No';
+  return o.value === 0 && o.zero ? o.zero : o.value + (o.unit || '');
+}
+function changeOption(o, dir) {
+  if (o.type === 'bool') o.value = !o.value;
+  else if (o.type === 'list') {
+    const i = o.values.findIndex((v) => v[0] === o.value);
+    o.value = o.values[(i + dir + o.values.length) % o.values.length][0];
+  } else o.value = Math.min(o.max, Math.max(o.min, o.value + dir * o.step));
+}
+function settingsFrom(profile, opts) {
+  const o = Object.fromEntries(opts.map((x) => [x.key, x.value]));
+  return { map: o.map, args: hostArgs(profile, o) };
+}
+
+// --- Menu screens --------------------------------------------------------
+let started = false;
+function showScreen(id, game) {
+  for (const s of document.querySelectorAll('#loader .screen')) s.hidden = s.id !== id;
+  if (game !== undefined) $('loader').dataset.game = game;
+}
+const loadImage = (src) => new Promise((resolve, reject) => {
+  const i = new Image();
+  i.onload = () => resolve(i);
+  i.onerror = () => reject(new Error('Could not load ' + src));
+  i.src = src;
+});
+
+// Bitmap fonts, coloured as the engine colours text: a pixel's brightness
+// picks its point on the colour's ramp (from the engine's textcolors.txt).
+const hexRGB = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const TEXT_COLORS = Object.fromEntries(Object.entries({
+  red: [[0, 256, '#3F0000', '#FF0000']], gray: [[0, 256, '#272727', '#EFEFEF']], gold: [[0, 256, '#732B00', '#FFFF73']],
+  brick: [[0, 256, '#470000', '#FFB8B8']], tan: [[0, 256, '#332B13', '#FFEBDF']],
+  yellow: [[0, 64, '#272727', '#515151'], [65, 207, '#784918', '#F3A718'], [208, 256, '#F3A82A', '#FCD043']],
+}).map(([k, v]) => [k, v.map(([a, b, c, d]) => [a, b, hexRGB(c), hexRGB(d)])]));
+class BitmapFont {
+  constructor(img, def) { this.img = img; this.def = def; this.tints = {}; }
+  static async load(base, def) { return new BitmapFont(await loadImage(base + def.image), def); }
+  get height() { return this.def.height; }
+  glyph(c) { const g = this.def.glyphs; return g[c] || g[c.toUpperCase()] || null; }
+  width(text) { let w = 0; for (const c of text) { const g = this.glyph(c); w += g ? g.w : this.def.space; } return w; }
+  tint(color) {
+    if (this.tints[color]) return this.tints[color];
+    const c = document.createElement('canvas');
+    c.width = this.img.width; c.height = this.img.height;
+    const x = c.getContext('2d');
+    x.drawImage(this.img, 0, 0);
+    const ramp = TEXT_COLORS[color];
+    if (ramp) {
+      const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+      const lum = (i) => (p[i] * 77 + p[i + 1] * 143 + p[i + 2] * 37) >> 8;
+      let lo = 255, hi = 0;
+      for (let i = 0; i < p.length; i += 4) if (p[i + 3]) { const l = lum(i); if (l < lo) lo = l; if (l > hi) hi = l; }
+      for (let i = 0; i < p.length; i += 4) {
+        if (!p[i + 3]) continue;
+        const t = hi > lo ? (lum(i) - lo) * 256 / (hi - lo) : 256;
+        const r = ramp.find((r) => t <= r[1]) || ramp[ramp.length - 1];
+        const f = Math.min(1, Math.max(0, (t - r[0]) / Math.max(1, r[1] - r[0])));
+        for (let k = 0; k < 3; k++) p[i + k] = Math.round(r[2][k] + (r[3][k] - r[2][k]) * f);
+      }
+      x.putImageData(d, 0, 0);
+    }
+    return (this.tints[color] = c);
+  }
+  draw(ctx, text, x, y, color, scale = 1) {
+    const src = this.tint(color);
+    for (const ch of text) {
+      const g = this.glyph(ch);
+      if (!g) { x += this.def.space * scale; continue; }
+      ctx.drawImage(src, g.x, 0, g.w, g.h, Math.round(x + g.xo * scale), Math.round(y + g.yo * scale), g.w * scale, g.h * scale);
+      x += g.w * scale;
+    }
+    return x;
+  }
+  // The text as a canvas of its own, for HTML buttons and labels.
+  canvas(text, color) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, this.width(text)); c.height = this.height;
+    this.draw(c.getContext('2d'), text, 0, 0, color);
+    return c;
+  }
+}
+
+// --- Freedoom: the game's own main menu, drawn from its art -----------------
+let freedoomUI = null;
+function loadFreedoomUI() {
+  return freedoomUI ||= (async () => {
+    const base = 'ui/freedoom/';
+    const def = await (await fetch(base + 'fonts.json')).json();
+    const [big, small, titlepic, logo, sk1, sk2] = await Promise.all([
+      BitmapFont.load(base, def.big), BitmapFont.load(base, def.small),
+      ...['titlepic', 'm_doom', 'm_skull1', 'm_skull2'].map((n) => loadImage(base + n + '.png'))]);
+    const sound = (n) => {
+      const a = new Audio(base + n + '.wav');
+      a.preload = 'auto';
+      return () => { const c = a.cloneNode(); c.volume = 0.5; c.play().catch(() => {}); };
     };
-  });
+    return { big, small, titlepic, logo, skulls: [sk1, sk2],
+             snd: { move: sound('pstop'), pick: sound('pistol'), back: sound('swtchx'), change: sound('swtchn') } };
+  })();
+}
+
+// actions: single(), host(settings).
+async function freedoomScreen(profile, actions) {
+  showScreen('fdscreen', 'freedoom');
+  const ui = await loadFreedoomUI();
+  const cv = $('fdcanvas'), ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  cv.focus();
+  const opts = hostOptions(profile);
+  const main = { items: [
+    { label: 'Single player', run: () => { ui.snd.pick(); done(); actions.single(); } },
+    { label: 'Host multiplayer', run: () => { ui.snd.pick(); stack.push(hostMenu); } },
+    { label: 'Back', run: () => back() },
+  ], sel: 0 };
+  const hostMenu = { title: 'Host game', options: true, sel: 0, items: [...opts, { gap: true },
+    { label: 'Start hosting', cmd: true, run: () => { ui.snd.pick(); done(); actions.host(settingsFrom(profile, opts)); } },
+    { label: 'Back', cmd: true, run: () => back() }] };
+  const stack = [main];
+  const menu = () => stack[stack.length - 1];
+  const stop = new AbortController();
+  const done = () => stop.abort();
+  const back = () => {
+    ui.snd.back();
+    if (stack.length > 1) stack.pop();
+    else { done(); location.hash = ''; }
+  };
+  const move = (dir) => {
+    const m = menu();
+    let i = m.sel;
+    do i = (i + dir + m.items.length) % m.items.length; while (m.items[i].gap);
+    if (i !== m.sel) { m.sel = i; ui.snd.move(); }
+  };
+  const activate = (dir = 1) => {
+    const it = menu().items[menu().sel];
+    if (it.run) it.run(); else { changeOption(it, dir); ui.snd.change(); }
+  };
+
+  // Layout, in the 320x200 screen the game's menus use.
+  const rows = () => {
+    const m = menu();
+    if (!m.options) return m.items.map((it, i) => ({ it, i, y: 72 + 16 * i, h: 16 }));
+    let y = 34;
+    return m.items.map((it, i) => { const r = { it, i, y, h: 11 }; y += it.gap ? 6 : 11; return r; });
+  };
+  const draw = (t) => {
+    ctx.drawImage(ui.titlepic, 0, 0);
+    const m = menu();
+    ctx.fillStyle = m.options ? 'rgba(0,0,0,0.78)' : 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, 320, 200);
+    const blink = Math.floor(t / (8000 / 35)) % 2;
+    if (!m.options) {
+      ctx.drawImage(ui.logo, 160 - (ui.logo.width >> 1), 18);
+      for (const r of rows()) {
+        ui.big.draw(ctx, r.it.label.toUpperCase(), 97, r.y, 'red');
+        if (r.i === m.sel) ctx.drawImage(ui.skulls[blink], 97 - 32, r.y - 5);
+      }
+      return;
+    }
+    const title = m.title.toUpperCase();
+    ui.big.draw(ctx, title, 160 - (ui.big.width(title) >> 1), 10, 'red');
+    for (const r of rows()) {
+      if (r.it.gap) continue;
+      const sel = r.i === m.sel;
+      if (r.it.cmd) {
+        const s = r.it.label.toUpperCase(), x = 160 - (ui.small.width(s) >> 1);
+        ui.small.draw(ctx, s, x, r.y, sel ? 'yellow' : 'gold');
+        if (sel && blink) ui.small.draw(ctx, '>', x - 10, r.y, 'yellow');
+        continue;
+      }
+      const s = r.it.label.toUpperCase();
+      ui.small.draw(ctx, s, 154 - ui.small.width(s), r.y, 'red');
+      ui.small.draw(ctx, optionText(r.it).toUpperCase(), 170, r.y, sel ? 'yellow' : 'gray');
+      if (sel && blink) ui.small.draw(ctx, '>', 159, r.y, 'yellow');
+    }
+    const hint = 'GUESTS PRESS SPACE TO JOIN THE MATCH';
+    ui.small.draw(ctx, hint, 160 - (ui.small.width(hint) >> 1), 184, 'gray');
+  };
+  const frame = (t) => {
+    if (stop.signal.aborted || $('fdscreen').hidden) { stop.abort(); return; }
+    draw(t);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+
+  const at = (e) => {
+    const r = cv.getBoundingClientRect();
+    const x = (e.clientX - r.left) * 320 / r.width, y = (e.clientY - r.top) * 200 / r.height;
+    const row = rows().find((w) => !w.it.gap && y >= w.y - 2 && y < w.y - 2 + w.h && (menu().options || x >= 60));
+    return { x, row };
+  };
+  const signal = stop.signal;
+  window.addEventListener('keydown', (e) => {
+    if ($('fdscreen').hidden) return;
+    const k = e.key;
+    if (k === 'ArrowUp') move(-1);
+    else if (k === 'ArrowDown') move(1);
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      const it = menu().items[menu().sel];
+      if (menu().options && !it.run) { changeOption(it, k === 'ArrowLeft' ? -1 : 1); ui.snd.change(); }
+    } else if (k === 'Enter' || k === ' ') activate();
+    else if (k === 'Escape' || k === 'Backspace') back();
+    else return;
+    e.preventDefault();
+  }, { signal });
+  cv.addEventListener('mousemove', (e) => {
+    const { row } = at(e);
+    cv.style.cursor = row ? 'pointer' : 'default';
+    if (row && row.i !== menu().sel) { menu().sel = row.i; ui.snd.move(); }
+  }, { signal });
+  cv.addEventListener('mousedown', (e) => {
+    const { row } = at(e);
+    if (!row) return;
+    e.preventDefault();
+    menu().sel = row.i;
+    activate(e.button === 2 ? -1 : 1);
+  }, { signal });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+}
+
+// --- QCDE: themed with art read from the player's own copy -----------------
+// A remote file read with HTTP range requests, shaped like the parts of
+// Blob the zip reader uses (the dev server serves QCDE instead of caching it).
+class RangeFile {
+  constructor(url, total, start = 0, end = total) { this.url = url; this.total = total; this.start = start; this.size = Math.max(0, end - start); }
+  slice(a = 0, b = this.size) { return new RangeFile(this.url, this.total, this.start + a, this.start + Math.min(b, this.size)); }
+  async arrayBuffer() {
+    if (!this.size) return new ArrayBuffer(0);
+    const r = await fetch(this.url, { headers: { Range: `bytes=${this.start}-${this.start + this.size - 1}` } });
+    if (r.status !== 206) throw new Error('range requests unsupported');
+    return r.arrayBuffer();
+  }
+  stream() {
+    const self = this;
+    return new ReadableStream({ async start(c) { c.enqueue(new Uint8Array(await self.arrayBuffer())); c.close(); } });
+  }
+}
+
+let qcdeArt = null;
+async function loadQcdeArt(profile, store) {
+  if (qcdeArt) return qcdeArt;
+  const f = profile.files.find((x) => x.user && /^QCDEv/i.test(x.name));
+  if (!f) return null;
+  let file = store && await store.file(cacheKey(f));
+  if (!file) {
+    const r = await fetch(f.url, { method: 'HEAD' }).catch(() => null);
+    if (!r || !r.ok || Number(r.headers.get('content-length')) !== f.size || r.headers.get('accept-ranges') !== 'bytes') return null;
+    file = new RangeFile(f.url, f.size);
+  }
+  const entries = new Map((await zipEntries(file)).map((e) => [e.name.toUpperCase(), e]));
+  const blob = async (n) => {
+    const e = entries.get(n.toUpperCase());
+    if (!e) throw new Error(`${n} is not in ${f.name}`);
+    return new Response(await zipEntryStream(file, e)).blob();
+  };
+  const bitmap = async (n) => createImageBitmap(await blob(n));
+  const url = (b) => URL.createObjectURL(b);
+  const crop = async (bmp, x, y, w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, x, y, w, h, 0, 0, w, h);
+    return url(await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)));
+  };
+  // The banner and logo come from the top of the credits screen.
+  const credits = await bitmap('Graphics/Screens/QCDECRD1.png');
+  const art = {
+    banner: await crop(credits, 0, 0, credits.width, 292),
+    logo: await crop(credits, 410, 8, 380, 274),
+    btn: url(await blob('Graphics/Menu/BT28060.png')), btnS: url(await blob('Graphics/Menu/BT28060S.png')),
+    small: url(await blob('Graphics/Menu/BM14040.png')), smallS: url(await blob('Graphics/Menu/BM14040S.png')),
+  };
+  // The menu font: QBGFNnnn graphics are rectangles of a sheet (TEXTURES).
+  const tex = await (await blob('TEXTURES.QCD')).text();
+  const re = /Graphic\s+"QBGFN(\d+)",\s*(\d+),\s*(\d+)\s*\{\s*XScale\s*[\d.]+\s*YScale\s*[\d.]+\s*Patch\s*"(\w+)",\s*(-?\d+),\s*(-?\d+)/g;
+  const sheets = {}, cut = [];
+  for (const m of tex.matchAll(re)) {
+    const c = Number(m[1]);
+    if (c < 33 || c > 126) continue;
+    sheets[m[4]] ||= bitmap(`Graphics/${m[4]}.png`);
+    cut.push({ c: String.fromCharCode(c), w: Number(m[2]), h: Number(m[3]), sheet: m[4], sx: -Number(m[5]), sy: -Number(m[6]) });
+  }
+  const strip = document.createElement('canvas');
+  strip.width = cut.reduce((n, g) => n + g.w + 1, 1);
+  strip.height = Math.max(...cut.map((g) => g.h));
+  const sx = strip.getContext('2d'), glyphs = {};
+  let x = 1;
+  for (const g of cut) {
+    sx.drawImage(await sheets[g.sheet], g.sx, g.sy, g.w, g.h, x, 0, g.w, g.h);
+    glyphs[g.c] = { x, w: g.w, h: g.h, xo: 0, yo: 0 };
+    x += g.w + 1;
+  }
+  art.font = new BitmapFont(strip, { height: strip.height, space: (glyphs.N ? glyphs.N.w : 30) >> 1, glyphs });
+  return (qcdeArt = art);
+}
+
+function qcButton(art, label, onclick, small) {
+  const b = document.createElement('button');
+  b.className = 'qcbtn' + (small ? ' small' : '');
+  if (art) {
+    b.style.setProperty('--img', `url(${small ? art.small : art.btn})`);
+    b.style.setProperty('--img-s', `url(${small ? art.smallS : art.btnS})`);
+    b.append(art.font.canvas(label, 'tan'));
+  } else b.textContent = label;
+  b.setAttribute('aria-label', label);
+  b.onclick = onclick;
+  b.onmouseenter = () => b.focus({ preventScroll: true });
+  return b;
+}
+// Up/down arrows move between a menu's buttons.
+function arrowNav(box) {
+  box.onkeydown = (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const bs = [...box.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus();
+    e.preventDefault();
+  };
+}
+
+async function qcdeScreen(profile, store, actions) {
+  showScreen('qcscreen', 'qcde');
+  const scr = $('qcscreen'), menu = $('qcmenu'), cfg = $('hostcfg');
+  menu.hidden = cfg.hidden = true;
+  await ensureUserFiles(profile, store);
+  if (scr.hidden) return;
+  const art = await loadQcdeArt(profile, store).catch((e) => { console.warn('QCDE menu art:', e); return null; });
+  scr.classList.toggle('art', !!art);
+  if (art) scr.style.setProperty('--banner', `url(${art.banner})`);
+  const text = (s, color) => art ? art.font.canvas(s, color) : Object.assign(document.createElement('span'), { textContent: s });
+
+  const showMain = () => {
+    cfg.hidden = true;
+    menu.replaceChildren(
+      qcButton(art, 'Single player', () => actions.single()),
+      qcButton(art, 'Host multiplayer', showHost),
+      qcButton(art, 'Back', () => { location.hash = ''; }, true));
+    arrowNav(menu);
+    menu.hidden = false;
+    menu.querySelector('button').focus();
+  };
+  const showHost = () => {
+    menu.hidden = true;
+    const opts = hostOptions(profile);
+    cfg.replaceChildren();
+    const head = document.createElement('b');
+    if (art) { const c = art.font.canvas('HOST A MATCH', 'tan'); c.style.height = '30px'; head.append(c); }
+    else head.textContent = 'Host a match';
+    cfg.append(head);
+    for (const o of opts) {
+      const row = document.createElement('div'), val = document.createElement('span');
+      row.className = 'row';
+      const paint = () => val.replaceChildren(text(optionText(o), 'gray'));
+      const arrow = (dir) => Object.assign(document.createElement('button'), {
+        className: 'arrow', textContent: dir < 0 ? '◀' : '▶', title: dir < 0 ? 'Previous' : 'Next',
+        onclick: () => { changeOption(o, dir); paint(); } });
+      const v = document.createElement('div');
+      v.className = 'val';
+      v.append(arrow(-1), val, arrow(1));
+      row.append(text(o.label, 'tan'), v);
+      paint();
+      cfg.append(row);
+    }
+    const acts = document.createElement('div');
+    acts.className = 'actions';
+    acts.append(qcButton(art, 'Start hosting', () => actions.host(settingsFrom(profile, opts))), qcButton(art, 'Back', showMain, true));
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = 'Players join as spectators and press Space to enter the match. You can change settings later with the Server console button.';
+    cfg.append(acts, hint);
+    cfg.hidden = false;
+    acts.querySelector('button').focus();
+  };
+  showMain();
+  scr.onkeydown = (e) => {
+    if (e.key !== 'Escape') return;
+    if (!cfg.hidden) showMain(); else location.hash = '';
+  };
+}
+
+// The landing page: Freedoom or QCDE. QCDE's half shows its logo once the
+// player's copy is in this browser.
+async function homeScreen(manifest, store) {
+  showScreen('home', '');
+  const qc = manifest.profiles.qcde, half = document.querySelector('#home .qc');
+  if (!qc || half.classList.contains('art')) return;
+  const states = await userFileStates(qc, store).catch(() => []);
+  if (!states.length || states.some((s) => s.state === 'missing')) return;
+  const art = await loadQcdeArt(qc, store).catch(() => null);
+  if (!art) return;
+  half.classList.add('art');
+  half.style.setProperty('--bg', `url(${art.banner})`);
+  half.querySelector('.wordmark').replaceWith(Object.assign(document.createElement('img'), { className: 'logo', src: art.logo, alt: 'QC:DE' }));
 }
 
 // The host's server console: a toolbar button opens it; output is the
@@ -769,10 +1225,8 @@ function startServer(Module, manifest, profile, files, settings) {
 
 async function start(profileName, manifest, hostConfig) {
   const profile = manifest.profiles[profileName];
-  $('profiles').hidden = true;
-  $('hostopt').hidden = true;
-  $('userfiles').hidden = true;
-  $('hostcfg').hidden = true;
+  started = true;
+  showScreen('loadscreen', profileName);
   const progressEl = $('progress'), statusEl = $('status');
   progressEl.hidden = false;
 
@@ -870,30 +1324,33 @@ async function start(profileName, manifest, hostConfig) {
 (async () => {
   try {
     const manifest = await (await fetch('manifest.json', { cache: 'no-cache' })).json();
-    const box = $('profiles');
     const store = params.has('nocache') ? null : await openDataStore(false);
     const fail = (e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); };
-    // Profiles needing player-supplied files ask for them first.
-    const launch = async (name) => {
-      $('profiles').hidden = true;
-      $('hostopt').hidden = true;
-      await ensureUserFiles(manifest.profiles[name], store);
-      // Hosting from the menu asks for game settings; ?host in the URL
-      // (scripts, tests) uses the defaults.
-      const hostConfig = params.has('host') && !params.has('profile') ? await hostSettings(manifest.profiles[name]) : null;
-      await start(name, manifest, hostConfig);
-    };
-    for (const [name, p] of Object.entries(manifest.profiles)) {
-      const mb = Math.round(p.files.filter((f) => !f.user).reduce((n, f) => n + (f.size || 0), 0) / 1048576);
-      const b = document.createElement('button');
-      b.textContent = p.userFiles ? `${p.label} (your own copy)` : `${p.label} (${mb} MB)`;
-      b.onclick = () => { if ($('hostgame').checked) params.set('host', ''); launch(name).catch(fail); };
-      box.appendChild(b);
-    }
+    const play = (name) => ({
+      single: () => start(name, manifest, null).catch(fail),
+      host: (settings) => { params.set('host', ''); start(name, manifest, settings).catch(fail); },
+    });
+    // ?profile= (invite links, scripts) starts straight away.
     const auto = params.get('profile');
-    if (auto && manifest.profiles[auto]) launch(auto).catch(fail);
+    if (auto && manifest.profiles[auto]) {
+      const p = manifest.profiles[auto];
+      if (p.userFiles) { showScreen('qcscreen', auto); await ensureUserFiles(p, store); }
+      await start(auto, manifest, null);
+      return;
+    }
+    const route = () => {
+      if (started) return;
+      $('error').textContent = '';
+      const h = location.hash.slice(1);
+      if (h === 'freedoom' && manifest.profiles.freedoom) freedoomScreen(manifest.profiles.freedoom, play('freedoom')).catch(fail);
+      else if (h === 'qcde' && manifest.profiles.qcde) qcdeScreen(manifest.profiles.qcde, store, play('qcde')).catch(fail);
+      else homeScreen(manifest, store).catch(fail);
+    };
+    window.addEventListener('hashchange', route);
+    route();
   } catch (e) {
-    $('error').textContent = 'Could not load manifest.json: ' + e.message;
+    $('error').textContent = 'Could not start: ' + e.message;
+    console.error(e);
   }
 })();
 </script>
