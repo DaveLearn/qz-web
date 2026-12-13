@@ -1,0 +1,73 @@
+[workspace]
+name = "qcde-web"
+description = "Q-Zandronum (QCDE engine) with a GLES3 renderer, ported to WebAssembly"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+cmake = ">=3.28"
+ninja = "*"
+python = "3.12.*"
+
+# Native Linux build, used to debug the GLES3 renderer before going to WebGL2.
+[feature.native.dependencies]
+cxx-compiler = "*"
+c-compiler = "*"
+sdl2 = "*"
+libjpeg-turbo = "*"
+zlib = "*"
+bzip2 = "*"
+libgl-devel = "*"
+libegl-devel = "*"
+libgles-devel = "*"
+fluidsynth = "*"
+openssl = "*"
+pkg-config = "*"
+libglu = ">=9.0.3,<10"
+glew = ">=2.3.0,<3"
+clang = ">=23.1.7,<24"
+clangxx = ">=23.1.7,<24"
+lld = ">=23.1.7,<24"
+ccache = ">=4.14.4,<5"
+openal-soft = ">=1.25.2,<2"
+libsndfile = ">=1.2.2,<2"
+mpg123 = ">=1.34.1,<2"
+
+# Browser build. conda-forge's Emscripten lags far behind, so the SDK comes
+# from the official emsdk, pinned here and installed into .emsdk/ by
+# `pixi run -e wasm setup-emsdk`. emsdk bundles its own LLVM, Node and Binaryen.
+[feature.wasm.dependencies]
+git = "*"
+
+[feature.wasm.tasks]
+setup-emsdk = """test -d .emsdk || git clone https://github.com/emscripten-core/emsdk.git .emsdk;
+  cd .emsdk && git fetch --tags -q && git checkout -q 7.0.5 &&
+  ./emsdk install 7.0.5 && ./emsdk activate 7.0.5"""
+emcc-version = "bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1 && emcc --version | head -1'"
+
+[environments]
+default = { features = ["native"], solve-group = "default" }
+wasm = { features = ["wasm"], no-default-feature = false }
+
+[feature.native.tasks]
+# Clang matches Emscripten's compiler, so native builds show the same
+# diagnostics the wasm build will. ccache speeds up repeated rebuilds.
+# conda's binutils are prefixed, so CMake is told where ar/ranlib are.
+configure-native = """cmake -S engine -B build/native -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+  -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld \
+  -DNO_FMOD=ON -DNO_GTK=ON -DNO_OPENAL=OFF -DCMAKE_PREFIX_PATH=$CONDA_PREFIX \
+  -DCMAKE_AR=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-ar \
+  -DCMAKE_RANLIB=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-ranlib"""
+build-native = { cmd = "ninja -C build/native", depends-on = ["configure-native"] }
+# Runs the native build with Freedoom and QCDE from the installed Flatpak.
+# The system libpulse is preloaded because conda's PulseAudio client
+# links a libsystemd that doesn't match the host glibc (no sound otherwise).
+run-native = """mkdir -p build/test && cd build/test &&
+  LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libpulse.so.0 ../native/q-zandronum -config ./test.ini
+  -iwad /var/lib/flatpak/app/net.qcde.QCDE/current/active/files/share/games/doom/freedoom2.wad
+  -file /var/lib/flatpak/app/net.qcde.QCDE/current/active/files/share/games/qcde/wads/QCDEv3.1_beta_3.pk3
+  /var/lib/flatpak/app/net.qcde.QCDE/current/active/files/share/games/qcde/wads/QCDEmaps3.1_beta_3.pk3
+  /var/lib/flatpak/app/net.qcde.QCDE/current/active/files/share/games/qcde/wads/QCDEmus3.0.pk3
+  +vid_renderer 1 +snd_backend openal"""
