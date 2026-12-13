@@ -14,6 +14,8 @@
   #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #000; z-index: 3; }
   #loader.hidden { display: none; }
   #loader h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; }
+  #hostopt { display: block; margin-top: 14px; color: #aaa; font-size: 14px; }
+  #hostopt[hidden] { display: none; }
   #profiles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   button { font: inherit; padding: 8px 16px; background: #1d1d1f; color: #eee; border: 1px solid #555; border-radius: 6px; cursor: pointer; }
   button:hover { background: #2a2a2e; }
@@ -36,6 +38,7 @@
 <div id="loader">
   <h1>Q-Zandronum in the browser</h1>
   <div id="profiles"></div>
+  <label id="hostopt"><input type="checkbox" id="hostgame"> Host a multiplayer game (you get a link to invite others)</label>
   <progress id="progress" max="1" value="0" hidden></progress>
   <div id="status"></div>
   <div id="error"></div>
@@ -322,6 +325,7 @@ function startServer(Module, manifest, profile, files) {
 async function start(profileName, manifest) {
   const profile = manifest.profiles[profileName];
   $('profiles').hidden = true;
+  $('hostopt').hidden = true;
   const progressEl = $('progress'), statusEl = $('status');
   progressEl.hidden = false;
 
@@ -423,7 +427,7 @@ async function start(profileName, manifest) {
       const mb = Math.round(p.files.reduce((n, f) => n + (f.size || 0), 0) / 1048576);
       const b = document.createElement('button');
       b.textContent = `${p.label} (${mb} MB)`;
-      b.onclick = () => start(name, manifest).catch((e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); });
+      b.onclick = () => (($('hostgame').checked && params.set('host', '')), start(name, manifest)).catch((e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); });
       box.appendChild(b);
     }
     const auto = params.get('profile');
