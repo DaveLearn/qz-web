@@ -9,7 +9,7 @@ directly to each other over WebRTC, so there's no game server to run.
 | Game | Game files |
 |---|---|
 | [Freedoom](https://freedoom.github.io/) | Included |
-| Quake Champions: Doom Edition 3.1 beta 3 | You add your own copy; the page links to the download |
+| Quake Champions: Doom Edition 3.1 beta 3 | The host adds their own copy (the page links to the download); players who join get it from the host |
 
 This is one of the games in [Netfest](https://github.com/DaveLearn/netfest). It
 runs on [our fork](https://github.com/DaveLearn/Q-Zandronum/tree/gles3-web)

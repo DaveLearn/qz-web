@@ -43,6 +43,19 @@ def entry(name, fspath):
     return {"url": name, "path": fspath, "size": st.st_size, "mtime": int(st.st_mtime)}
 
 
+PIECE = 8 * 1024 * 1024   # must match peerfiles.js
+
+
+def pieces(path):
+    """SHA-256 of each 8 MB piece, so players can check files they get from
+    the host of a match."""
+    out = []
+    with open(path, "rb") as f:
+        while data := f.read(PIECE):
+            out.append(hashlib.sha256(data).hexdigest())
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     # The multiplayer host's server (optional until it's built everywhere).
@@ -53,7 +66,7 @@ def main():
             dst = os.path.join(OUT, f)
             if os.path.lexists(dst): os.remove(dst)
             os.symlink(src, dst)
-    for page in ("index.html", "nettest.html", "servertest.html", "qz-server-worker.js", "qznet.js"):
+    for page in ("index.html", "nettest.html", "servertest.html", "qz-server-worker.js", "qznet.js", "peerfiles.js"):
         shutil.copy(os.path.join(ROOT, "web", page), os.path.join(OUT, page))
     shutil.copytree(os.path.join(ROOT, "web", "vendor"), os.path.join(OUT, "vendor"), dirs_exist_ok=True)
     for f in ENGINE_FILES + ENGINE_PK3S:
@@ -82,14 +95,14 @@ def main():
     # QCDE's own files are supplied by each player (downloaded from the QCDE
     # site and dropped onto the page); they're marked "user" so a public
     # build can leave them out. The local dev server still serves them.
-    qcde = freedoom + [dict(entry(data[p], "/data/" + os.path.basename(p)), user=True, name=os.path.basename(p))
+    qcde = freedoom + [dict(entry(data[p], "/data/" + os.path.basename(p)), user=True, name=os.path.basename(p), pieces=pieces(p))
                        for p in QCDE]
 
-    # Build id: changes whenever the engine is rebuilt. The page appends it
-    # to the engine's URLs so browsers and CDNs never serve a stale build.
+    # Build id: changes whenever the engine or a page script does. The page
+    # appends it to their URLs so browsers and CDNs never serve stale ones.
     h = hashlib.sha1()
-    for f in ENGINE_FILES:
-        with open(os.path.join(WASM, f), "rb") as fh:
+    for f in ENGINE_FILES + ["qznet.js", "qz-server-worker.js", "peerfiles.js"]:
+        with open(os.path.join(OUT, f), "rb") as fh:
             h.update(fh.read())
     manifest = {
         "build": h.hexdigest()[:12],

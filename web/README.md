@@ -39,6 +39,12 @@ COOP/COEP headers (those would only be required for `SharedArrayBuffer`).
 **Game data licensing.** Freedoom is freely redistributable. QCDE's assets
 are derived from commercial games; only host them where you're allowed to.
 
+**Files from the host.** Files marked `user` in the manifest (QCDE's) aren't on
+the site. A player who opens an invite link without them gets them from the
+host's browser over a second WebRTC data channel (`peerfiles.js`), and checks
+each 8 MB piece against the SHA-256 in the manifest. A cut-off transfer keeps
+the files that finished.
+
 ### Example: Caddy
 
 ```caddy

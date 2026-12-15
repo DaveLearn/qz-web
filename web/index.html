@@ -82,6 +82,7 @@
   #userfiles .pick { color: #ff9a4a; text-decoration: underline; cursor: pointer; } #userfiles .pick input { display: none; }
   #userfiles ul { list-style: none; margin: 12px 0 0; padding: 12px 14px; font: 13px ui-monospace, monospace; border: 1px dashed #ffffff30; background: #0006; }
   #userfiles.drag ul { border-color: #ff6a1a; background: #ff6a1a14; }
+  #userfiles progress { height: 8px; margin: 6px 0 2px; } #userfiles progress::-webkit-progress-value { background: #ff6a1a; } #userfiles progress::-moz-progress-bar { background: #ff6a1a; }
   #userfiles .ready { color: #7c7; } #userfiles .missing { color: #e7b35a; }
   #userfiles .msg { margin-top: 10px; color: #aaa; min-height: 1.2em; }
   #hostcfg .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; margin: 4px 0;
@@ -114,6 +115,7 @@
   #capture span { font-size: 14px; color: #ccc; text-shadow: 0 1px 2px #000; }
   #capture.hidden, #toolbar.hidden { display: none; }
   #toolbar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 3; }
+  #sending { align-self: center; padding: 5px 10px; background: #000a; }
   #toolbar button { padding: 6px 10px; background: #000a; }
   #log { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; max-height: 30vh; overflow: auto; font: 12px/1.3 ui-monospace, monospace;
          color: #9a9; white-space: pre-wrap; pointer-events: none; z-index: 4; }
@@ -144,7 +146,7 @@
 </div>
 <div id="capture" class="hidden"><b>Click to play</b><span>Shift+Backspace opens and closes the game menu &middot; Esc gives you back the mouse and keyboard</span></div>
 <div id="svconsole" hidden><pre></pre><input placeholder="Server command, e.g. map QCDE05 · fraglimit 30 · addbot · kick_idx 2" autocomplete="off" spellcheck="false"></div>
-<div id="toolbar" class="hidden"><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
+<div id="toolbar" class="hidden"><span id="sending" role="status" hidden></span><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
 <div id="log" class="hidden"></div>
 <script>
 'use strict';
@@ -298,8 +300,13 @@ async function openDataStore(clear) {
       async writable(key) {
         return (await dir.getFileHandle(key, { create: true })).createWritable();
       },
-      async has(key) {
-        try { await dir.getFileHandle(key); return true; } catch (e) { return false; }
+      // Complete, that is: an interrupted save leaves an empty file behind.
+      async has(key, size) {
+        try { return (await (await dir.getFileHandle(key)).getFile()).size === size; } catch (e) { return false; }
+      },
+      // Drops what an interrupted save left; never a complete file.
+      async removeEmpty(key) {
+        try { if (!(await (await dir.getFileHandle(key)).getFile()).size) await dir.removeEntry(key); } catch (e) { /* gone, or being written */ }
       },
       // Drop older cached versions of the same file.
       async prune(key, url) {
@@ -502,7 +509,7 @@ async function importUserFiles(files, profile, store, report) {
 async function userFileStates(profile, store) {
   const out = [];
   for (const f of profile.files.filter((x) => x.user)) {
-    let state = store && (await store.has(cacheKey(f))) ? 'ready' : 'missing';
+    let state = store && (await store.has(cacheKey(f), f.size)) ? 'ready' : 'missing';
     if (state === 'missing') {
       try {
         const r = await fetch(f.url, { method: 'HEAD' });
@@ -514,14 +521,79 @@ async function userFileStates(profile, store) {
   return out;
 }
 
-// Resolves once every file the profile needs is available, showing the
-// download-and-drop panel until then.
+const megabytes = (n) => `${Math.round(n / 1e6)} MB`;
+
+// Guests: copies the missing files from the host, showing progress. Resolves
+// false if the player would rather use their own copy; throws if it fails.
+async function filesFromHost(profile, store, missing) {
+  const panel = $('userfiles');
+  panel.innerHTML = `<b>${profile.label}</b>
+    <p>You don't have this game's files yet, so they're coming straight from the host. They're kept in this browser, so you only do this once.</p>
+    <progress max="1" value="0"></progress>
+    <div class="msg" role="status">Connecting to the host…</div>
+    <p><button type="button">Use my own copy instead</button></p>`;
+  panel.hidden = false;
+  const bar = panel.querySelector('progress'), msg = panel.querySelector('.msg'), cancel = new AbortController();
+  const cancelled = new Promise((resolve) => { panel.querySelector('button').onclick = () => { cancel.abort(); resolve(false); }; });
+  const total = missing.reduce((n, f) => n + f.size, 0);
+
+  const transfer = async () => {
+    const client = new PeerFilesClient((await linkToHost(profile)).files);
+    const offered = new Map((await client.list()).map((f) => [f.name, f.size]));
+    for (const f of missing) if (offered.get(f.name) !== f.size) throw new Error(`The host doesn't have ${f.name}.`);
+    let got = 0;
+    const recent = [[performance.now(), 0]];   // for the speed, over the last few seconds
+    client.onBytes = (n) => {
+      got += n;
+      const now = performance.now();
+      if (now - recent[recent.length - 1][0] < 250 || cancel.signal.aborted) return;
+      recent.push([now, got]);
+      if (recent.length > 20) recent.shift();
+      const speed = (got - recent[0][1]) / (now - recent[0][0]) * 1000;
+      const left = Math.max(0, Math.round((total - got) / speed));
+      bar.value = Math.min(1, got / total);
+      const size = `${megabytes(Math.min(got, total))} of ${megabytes(total)}`;
+      msg.textContent = now - recent[0][0] < 1500 ? size : `${size}, ${left >= 90 ? `about ${Math.round(left / 60)} minutes` : left >= 5 ? `${left} seconds` : 'a few seconds'} left`;
+    };
+    for (const f of missing) {
+      const key = cacheKey(f), w = await store.writable(key);
+      try {
+        await client.download(f, (bytes) => w.write(bytes), cancel.signal);
+        await w.close();
+      } catch (e) {
+        await w.abort().catch(() => {});
+        await store.removeEmpty(key);
+        throw e;
+      }
+      await store.prune(key, f.url);
+      log(`[files] got ${f.name} from the host`);
+    }
+    return true;
+  };
+  const job = transfer();
+  job.catch(() => {});   // after a cancel nobody else is listening
+  return Promise.race([job, cancelled]);
+}
+
+// Resolves once every file the profile needs is available. Guests get what
+// they're missing from the host; otherwise, or if that fails, a panel
+// explains how to download the files and takes them.
 async function ensureUserFiles(profile, store) {
   if (!profile.userFiles) return;
   let states = await userFileStates(profile, store);
   if (states.every((x) => x.state !== 'missing')) return;
   const panel = $('userfiles');
   const info = profile.userFiles;
+  let problem = '';
+  if (store && params.has('join') && params.has('h')) {
+    try {
+      if (await filesFromHost(profile, store, states.filter((x) => x.state === 'missing').map((x) => x.f))) { panel.hidden = true; return; }
+    } catch (e) {
+      console.warn(e);
+      problem = e.name === 'QuotaExceededError' ? "This browser doesn't have enough storage for the files. " : `Couldn't get the files from the host: ${e.message} Reload the page to try again; finished files are kept.`;
+    }
+    states = await userFileStates(profile, store);   // some may have arrived
+  }
   panel.innerHTML = `<b>${profile.label}</b> needs its game files, which aren't hosted here.
     <ol><li>Download it: ${info.downloads.map((d) => `<a href="${d.url}" target="_blank" rel="noopener">${d.label}</a>`).join(' or ')}.</li>
     <li>Then drop the downloaded file (or its .pk3 files) here, or
@@ -530,6 +602,7 @@ async function ensureUserFiles(profile, store) {
     <ul></ul><div class="msg"></div>`;
   panel.hidden = false;
   const list = panel.querySelector('ul'), msg = panel.querySelector('.msg');
+  msg.textContent = problem;
   const render = () => {
     list.innerHTML = states.map(({ f, state }) =>
       `<li class="${state === 'missing' ? 'missing' : 'ready'}">${state === 'missing' ? '✗' : '✓'} ${f.name}</li>`).join('');
@@ -705,7 +778,8 @@ function openGameChannel(room, peerId) {
 
 // Host: open a room, hand each player who arrives to the router, and offer
 // the invite link.
-async function hostNetRoom(router, profileName) {
+// shared: Map of name -> Blob, game files to send to players without them.
+async function hostNetRoom(router, profileName, shared) {
   const code = newRoomCode();
   const room = await joinNetRoom(code);
   const self = await room.getSelf();
@@ -727,6 +801,7 @@ async function hostNetRoom(router, profileName) {
   room.onPeerJoin(({ peerId }) => {
     const ch = openGameChannel(room, peerId);
     if (!ch) { log(`[net] no direct connection to ${peerId.slice(0, 6)}`); return; }
+    if (shared.size) shareFiles(room.getPeers()[peerId].connection, peerId, shared);
     ch.onopen = () => { addrs.set(peerId, router.addPeer(ch)); log(`[net] player ${peerId.slice(0, 6)} connected as ${addrs.get(peerId)}`); };
   });
   room.onPeerLeave(({ peerId }) => {
@@ -734,15 +809,49 @@ async function hostNetRoom(router, profileName) {
   });
 }
 
-// Guest: resolves with the open game channel to the host.
-function connectToHost(code, hostId) {
+// Host: offers the game files to one player, and shows in the toolbar how
+// far each transfer is.
+const sending = new Map();   // peer -> fraction sent
+function shareFiles(connection, peerId, shared) {
+  const total = [...shared.values()].reduce((n, b) => n + b.size, 0);
+  const show = () => {
+    $('sending').hidden = !sending.size;
+    $('sending').textContent = 'Sending game files: ' + [...sending.values()].map((x) => Math.floor(x * 100) + '%').join(', ');
+  };
+  const ch = peerFilesChannel(connection);
+  peerFilesServe(ch, shared, { log, onProgress: (sent) => {
+    if (!sending.has(peerId)) log(`[files] sending game files to ${peerId.slice(0, 6)}`);
+    sending.set(peerId, Math.min(1, sent / total));
+    // Done, or they only needed some of the files and have stopped asking.
+    clearTimeout(ch.quiet);
+    ch.quiet = setTimeout(() => { sending.delete(peerId); show(); }, sent >= total ? 2000 : 15000);
+    show();
+  } });
+  ch.addEventListener('close', () => { sending.delete(peerId); show(); });
+}
+
+// Guest: the connection to the host, made once: first for missing game
+// files if need be, then for the game. Resolves with {game, files}.
+let hostLink = null;
+function linkToHost(profile) {
+  if (!hostLink) hostLink = connectToHost(params.get('join'), params.get('h'), !!profile.userFiles);
+  return hostLink;
+}
+
+// Guest: resolves with the open channels to the host.
+function connectToHost(code, hostId, wantFiles) {
   return new Promise(async (resolve) => {
     const room = await joinNetRoom(code);
     room.onPeerJoin(({ peerId }) => {
       if (peerId !== hostId) return;   // other guests: not needed
       const ch = openGameChannel(room, peerId);
       if (!ch) { log('[net] could not connect directly to the host'); return; }
-      ch.onopen = () => { log('[net] connected to host'); resolve(ch); };
+      const pc = room.getPeers()[peerId].connection;
+      const files = wantFiles ? peerFilesChannel(pc) : null;
+      const ready = [ch, files].filter(Boolean).map((c) => new Promise((open) => (c.onopen = open)));
+      Promise.all(ready).then(() => { log('[net] connected to host'); resolve({ game: ch, files }); });
+      // Tell the host at once, so it stops sending and drops the player.
+      addEventListener('pagehide', () => { ch.close(); if (files) files.close(); pc.close(); });
     });
     room.onPeerLeave(({ peerId }) => { if (peerId === hostId) log('[net] host left'); });
   });
@@ -810,6 +919,16 @@ function settingsFrom(profile, opts) {
 
 // --- Menu screens --------------------------------------------------------
 let started = false;
+// Back from a game's menu: wherever the player came from, as the browser's
+// own Back would, or Netfest if they opened this page directly.
+const NETFEST = 'https://davelearn.github.io/netfest/';
+let movedWithinPage = false;
+addEventListener('hashchange', () => (movedWithinPage = true));
+function leaveMenu() {
+  const fromSite = document.referrer && new URL(document.referrer).origin === location.origin;
+  if (movedWithinPage || (fromSite && history.length > 1)) history.back();
+  else location.href = NETFEST;
+}
 function showScreen(id, game) {
   for (const s of document.querySelectorAll('#loader .screen')) s.hidden = s.id !== id;
   if (game !== undefined) $('loader').dataset.game = game;
@@ -919,7 +1038,7 @@ async function freedoomScreen(profile, actions) {
   const back = () => {
     ui.snd.back();
     if (stack.length > 1) stack.pop();
-    else { done(); location.hash = ''; }
+    else { done(); leaveMenu(); }
   };
   const move = (dir) => {
     const m = menu();
@@ -1128,7 +1247,7 @@ async function qcdeScreen(profile, store, actions) {
     menu.replaceChildren(
       qcButton(art, 'Single player', () => actions.single()),
       qcButton(art, 'Host multiplayer', showHost),
-      qcButton(art, 'Back', () => { location.hash = ''; }, true));
+      qcButton(art, 'Back', leaveMenu, true));
     arrowNav(menu);
     menu.hidden = false;
     menu.querySelector('button').focus();
@@ -1168,7 +1287,7 @@ async function qcdeScreen(profile, store, actions) {
   showMain();
   scr.onkeydown = (e) => {
     if (e.key !== 'Escape') return;
-    if (!cfg.hidden) showMain(); else location.hash = '';
+    if (!cfg.hidden) showMain(); else leaveMenu();
   };
 }
 
@@ -1251,7 +1370,7 @@ async function start(profileName, manifest, hostConfig) {
   // Multiplayer: ?host runs a server in a Web Worker and joins it.
   const hosting = params.has('host');
   const joining = params.has('join') && params.has('h');
-  const hostLink = joining ? connectToHost(params.get('join'), params.get('h')) : null;
+  if (joining) linkToHost(profile);
   if (hosting || joining) await loadScript('qznet.js' + v);
   await loadScript('q-zandronum.js' + v);
   const Module = await createQZandronum({
@@ -1305,12 +1424,13 @@ async function start(profileName, manifest, hostConfig) {
   if (hosting) {
     args.splice(0, args.length, ...qzJoinArgs(args));
     startServer(Module, manifest, profile, serverFiles, hostConfig);
-    hostNetRoom(qzRouter, profileName).catch((e) => log('[net] ' + e));
+    const shared = new Map(profile.files.map((f, i) => [f.name, serverFiles[i].blob]).filter(([name]) => name));
+    hostNetRoom(qzRouter, profileName, shared).catch((e) => log('[net] ' + e));
   } else if (joining) {
     args.splice(0, args.length, ...qzJoinArgs(args));
     $('loader').classList.remove('hidden');
     statusEl.textContent = 'Connecting to the host…';
-    window.qzLink = new QZGuestLink(Module, await hostLink);
+    window.qzLink = new QZGuestLink(Module, (await hostLink).game);
   }
   const autoshot = params.get('autoshot');
   if (autoshot) {
@@ -1339,6 +1459,7 @@ async function start(profileName, manifest, hostConfig) {
 (async () => {
   try {
     const manifest = await (await fetch('manifest.json', { cache: 'no-cache' })).json();
+    await loadScript('peerfiles.js' + (manifest.build ? `?v=${manifest.build}` : ''));
     const store = params.has('nocache') ? null : await openDataStore(false);
     const fail = (e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); };
     const play = (name) => ({
@@ -1362,6 +1483,7 @@ async function start(profileName, manifest, hostConfig) {
       else homeScreen(manifest, store).catch(fail);
     };
     window.addEventListener('hashchange', route);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) route(); });   // came back here with the browser's Back
     route();
   } catch (e) {
     $('error').textContent = 'Could not start: ' + e.message;

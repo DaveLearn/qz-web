@@ -22,7 +22,7 @@ OUT = os.path.join(ROOT, "build", "site")
 SOURCE_URL = os.environ.get("ENGINE_SOURCE_URL", "https://github.com/DaveLearn/Q-Zandronum/tree/gles3-web")
 ENGINE = os.path.join(ROOT, "engine")
 
-PAGE_FILES = ["index.html", "nettest.html", "qznet.js", "qz-server-worker.js",
+PAGE_FILES = ["index.html", "nettest.html", "qznet.js", "peerfiles.js", "qz-server-worker.js",
               "q-zandronum.js", "q-zandronum.wasm",
               "q-zandronum-server.js", "q-zandronum-server.wasm"]
 
