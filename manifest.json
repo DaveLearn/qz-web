@@ -1,0 +1,251 @@
+{
+ "build": "0b53493ffdaa",
+ "profiles": {
+  "freedoom": {
+   "label": "Freedoom",
+   "files": [
+    {
+     "url": "q-zandronum.pk3",
+     "path": "/q-zandronum.pk3",
+     "size": 852158,
+     "mtime": 1797320861
+    },
+    {
+     "url": "skulltag_actors.pk3",
+     "path": "/skulltag_actors.pk3",
+     "size": 57326,
+     "mtime": 1797320861
+    },
+    {
+     "url": "brightmaps.pk3",
+     "path": "/brightmaps.pk3",
+     "size": 245157,
+     "mtime": 1797320861
+    },
+    {
+     "url": "data-freedoom2.wad",
+     "path": "/data/freedoom2.wad",
+     "size": 28787748,
+     "mtime": 0
+    }
+   ],
+   "args": [
+    "-iwad",
+    "/data/freedoom2.wad",
+    "-width",
+    "1280",
+    "-height",
+    "720",
+    "+fullscreen",
+    "0",
+    "+vid_renderer",
+    "1",
+    "+snd_backend",
+    "openal",
+    "-warp",
+    "01"
+   ],
+   "host": {
+    "maps": [
+     "MAP01",
+     "MAP02",
+     "MAP03",
+     "MAP04",
+     "MAP05",
+     "MAP06",
+     "MAP07",
+     "MAP08",
+     "MAP09",
+     "MAP10",
+     "MAP11",
+     "MAP12",
+     "MAP13",
+     "MAP14",
+     "MAP15",
+     "MAP16",
+     "MAP17",
+     "MAP18",
+     "MAP19",
+     "MAP20",
+     "MAP21",
+     "MAP22",
+     "MAP23",
+     "MAP24",
+     "MAP25",
+     "MAP26",
+     "MAP27",
+     "MAP28",
+     "MAP29",
+     "MAP30",
+     "MAP31",
+     "MAP32"
+    ],
+    "fraglimit": 20,
+    "timelimit": 10
+   }
+  },
+  "qcde": {
+   "label": "QCDE 3.1 beta 3",
+   "files": [
+    {
+     "url": "q-zandronum.pk3",
+     "path": "/q-zandronum.pk3",
+     "size": 852158,
+     "mtime": 1797320861
+    },
+    {
+     "url": "skulltag_actors.pk3",
+     "path": "/skulltag_actors.pk3",
+     "size": 57326,
+     "mtime": 1797320861
+    },
+    {
+     "url": "brightmaps.pk3",
+     "path": "/brightmaps.pk3",
+     "size": 245157,
+     "mtime": 1797320861
+    },
+    {
+     "url": "data-freedoom2.wad",
+     "path": "/data/freedoom2.wad",
+     "size": 28787748,
+     "mtime": 0
+    },
+    {
+     "url": "data-QCDEv3.1_beta_3.pk3",
+     "path": "/data/QCDEv3.1_beta_3.pk3",
+     "size": 408231069,
+     "mtime": 0,
+     "user": true,
+     "name": "QCDEv3.1_beta_3.pk3"
+    },
+    {
+     "url": "data-QCDEmaps3.1_beta_3.pk3",
+     "path": "/data/QCDEmaps3.1_beta_3.pk3",
+     "size": 164652815,
+     "mtime": 0,
+     "user": true,
+     "name": "QCDEmaps3.1_beta_3.pk3"
+    },
+    {
+     "url": "data-QCDEmus3.0.pk3",
+     "path": "/data/QCDEmus3.0.pk3",
+     "size": 197821518,
+     "mtime": 0,
+     "user": true,
+     "name": "QCDEmus3.0.pk3"
+    }
+   ],
+   "args": [
+    "-iwad",
+    "/data/freedoom2.wad",
+    "-width",
+    "1280",
+    "-height",
+    "720",
+    "+fullscreen",
+    "0",
+    "+vid_renderer",
+    "1",
+    "+snd_backend",
+    "openal",
+    "-file",
+    "/data/QCDEv3.1_beta_3.pk3",
+    "/data/QCDEmaps3.1_beta_3.pk3",
+    "/data/QCDEmus3.0.pk3"
+   ],
+   "host": {
+    "maps": [
+     "QCDE01",
+     "QCDE02",
+     "QCDE03",
+     "QCDE04",
+     "QCDE05",
+     "QCDE06",
+     "QCDE07",
+     "QCDE08",
+     "QCDE09",
+     "QCDE10",
+     "QCDE11",
+     "QCDE12",
+     "QCDE13",
+     "QCDE14",
+     "QCDE15",
+     "QCDE16",
+     "QCDE17",
+     "QCDE18",
+     "QCDE19",
+     "QCDE20",
+     "QCDE21",
+     "QCDE22",
+     "QCDE23",
+     "QCDE24",
+     "QCDE25",
+     "QCDE26",
+     "QCDE27",
+     "QCDE28",
+     "QCDE29",
+     "QCDE30",
+     "QCDE31",
+     "QCDE32",
+     "QCDE33",
+     "QCDE34",
+     "QCDE35",
+     "QCDE36",
+     "QCDE37",
+     "QCDE38",
+     "QCDE39",
+     "QCDE40",
+     "QCDE41",
+     "QCDE42",
+     "QCDE43",
+     "QCDE44",
+     "QCDE45",
+     "QCDE46",
+     "QCDE47",
+     "QCDE48",
+     "QCDE49",
+     "QCDE50",
+     "QCDF01",
+     "QCDF02",
+     "QCDL01",
+     "QCDL02",
+     "QCDL03",
+     "QCDL04",
+     "QCDL05",
+     "QCDL06",
+     "QCDL07",
+     "QCDL08",
+     "QCDL09",
+     "QCDL10",
+     "QCDL11",
+     "QCDL12",
+     "QCDL13"
+    ],
+    "fraglimit": 20,
+    "timelimit": 10,
+    "bots": 2,
+    "args": [
+     "+sv_showItemTimers",
+     "true",
+     "+sv_railjump",
+     "false",
+     "+sv_showStackLeft",
+     "true"
+    ]
+   },
+   "userFiles": {
+    "downloads": [
+     {
+      "url": "https://qzandronum.com/builds/download/qcde/Linux%20amd64/",
+      "label": "qzandronum.com (1.1 GB .tar.gz)"
+     },
+     {
+      "url": "https://www.moddb.com/mods/quake-champions-doom-edition/downloads/qcde-v31-beta-mod-files-only",
+      "label": "ModDB (975 MB .zip)"
+     }
+    ]
+   }
+  }
+ }
+}
