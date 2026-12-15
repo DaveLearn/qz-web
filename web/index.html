@@ -7,8 +7,8 @@
 <title>Q-Zandronum (browser)</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
-  /* The game fills the window; its render resolution follows the window
-     size (see fitResolution), so there is no letterboxing. */
+  /* The game is shown as large as fits without stretching, with black bars
+     on one axis if needed (see fitResolution and fitCanvas). */
   #stage { position: fixed; inset: 0; background: #000; }
   #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; }
   /* ---- Menu screens (before the game starts) ---- */
@@ -228,17 +228,24 @@ function log(text) {
 }
 
 // --- Render resolution -------------------------------------------------
-// Render at the window's size in device pixels so nothing is letterboxed
-// or blurry, capped so huge/HiDPI screens don't render millions of pixels
-// more than needed.
+// The engine only draws these screen shapes undistorted (CheckRatio in
+// v_video.cpp); it treats any other size as 4:3 and stretches the view. So
+// render at whichever shape fills most of the window, in device pixels, and
+// let fitCanvas() put bars on the remaining sides. Capped so huge/HiDPI
+// screens don't render millions of pixels more than needed.
+const ASPECTS = [[4, 3], [16, 10], [17, 10], [16, 9], [64, 27]];
 const MAX_PIXELS = 2560 * 1440;
 function fitResolution() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let w = stage.clientWidth * dpr, h = stage.clientHeight * dpr;
-  const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (w * h)));
-  w = Math.max(320, Math.round(w * scale / 2) * 2);
-  h = Math.max(200, Math.round(h * scale / 2) * 2);
-  return [w, h];
+  const sw = stage.clientWidth * dpr, sh = stage.clientHeight * dpr;
+  let best = null;
+  for (const [a, b] of ASPECTS) {
+    const r = a / b, h = Math.min(sh, sw / r);
+    if (!best || h * h * r > best.h * best.h * best.r) best = { r, h };
+  }
+  // At least 240 lines: below that the engine mistakes 4:3 for 16:10.
+  const h = Math.max(240, Math.round(Math.min(best.h, Math.sqrt(MAX_PIXELS / best.r)) / 2) * 2);
+  return [Math.round(h * best.r / 2) * 2, h];
 }
 
 // --- Downloads and the game-data cache ---------------------------------
