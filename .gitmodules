@@ -1,0 +1,4 @@
+[submodule "engine"]
+	path = engine
+	url = https://github.com/DaveLearn/Q-Zandronum.git
+	branch = gles3-web

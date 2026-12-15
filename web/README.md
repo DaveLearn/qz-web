@@ -42,8 +42,8 @@ are derived from commercial games; only host them where you're allowed to.
 ### Example: Caddy
 
 ```caddy
-qcde.example.com {
-	root * /srv/qcde-web
+qz-web.example.com {
+	root * /srv/qz-web
 	encode zstd gzip
 	@engine path /q-zandronum.js /q-zandronum.wasm
 	header @engine Cache-Control "public, max-age=31536000, immutable"
@@ -65,13 +65,14 @@ location ~ ^/q-zandronum\.(js|wasm)$ { add_header Cache-Control "public, max-age
 ```
 
 When copying `build/web` to a server, dereference the symlinks
-(`cp -rL build/web /srv/qcde-web` or `rsync -L`).
+(`cp -rL build/web /srv/qz-web` or `rsync -L`).
 
 ## Page behaviour
 
 - **Resolution** follows the window (device pixels, capped at ~2560×1440
-  worth of pixels) and is changed live with `vid_setmode` on resize or
-  fullscreen, so the game always fills the window.
+  worth of pixels), at whichever shape the engine draws undistorted (4:3 to
+  21:9) fills most of it, with black bars on one axis. It changes live with
+  `vid_setmode` on resize or fullscreen.
 - **Mouse**: the engine only reads the mouse while it is captured (pointer
   lock). Click the game to capture; Esc releases it (a browser rule). In
   menus and the console the game draws its own cursor while captured.

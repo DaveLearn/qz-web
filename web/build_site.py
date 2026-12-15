@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Assemble a public build of the browser game for GitHub Pages.
 
-Writes build/nettest-site/play/ (the Pages checkout that publish_nettest.sh
-pushes): the game page, multiplayer scripts, both engines (client and
-server), the engine pk3s, freedoom2.wad, a manifest with the Freedoom and
-QCDE profiles (QCDE's own files are not included: players supply them),
-and the licences, including where to get the engine source (the
-Zandronum licence requires that for binary distributions).
+Writes build/site (the gh-pages checkout that publish_site.sh pushes): the
+game page, the connection test page (nettest.html), multiplayer scripts,
+both engines (client and server), the engine pk3s, freedoom2.wad, a
+manifest with the Freedoom and QCDE profiles (QCDE's own files are not
+included: players supply them), and the licences, including where to get
+the engine source (the Zandronum licence requires that for binary
+distributions).
 
 Run `pixi run -e wasm stage-web` first so build/web is current.
 """
@@ -17,11 +18,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "build", "web")
-OUT = os.path.join(ROOT, "build", "nettest-site", "play")
+OUT = os.path.join(ROOT, "build", "site")
 SOURCE_URL = os.environ.get("ENGINE_SOURCE_URL", "https://github.com/DaveLearn/Q-Zandronum/tree/gles3-web")
-FREEDOOM_COPYING = os.environ.get("FREEDOOM_COPYING", "")
+ENGINE = os.path.join(ROOT, "engine")
 
-PAGE_FILES = ["index.html", "qznet.js", "qz-server-worker.js",
+PAGE_FILES = ["index.html", "nettest.html", "qznet.js", "qz-server-worker.js",
               "q-zandronum.js", "q-zandronum.wasm",
               "q-zandronum-server.js", "q-zandronum-server.wasm"]
 
@@ -32,9 +33,12 @@ def main():
     # QCDE is offered too, but its own files (marked "user") aren't
     # published: each player downloads QCDE and drops it onto the page.
     qcde = manifest["profiles"].get("qcde")
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(OUT)
+    # Start clean, but keep the checkout's .git.
+    os.makedirs(OUT, exist_ok=True)
+    for name in os.listdir(OUT):
+        path = os.path.join(OUT, name)
+        if name != ".git":
+            shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
 
     for f in PAGE_FILES:
         src = os.path.join(WEB, f)
@@ -55,18 +59,17 @@ def main():
 
     lic = os.path.join(OUT, "licenses")
     os.makedirs(lic)
-    shutil.copyfile(os.path.join(ROOT, "engine", "LICENSE.txt"), os.path.join(lic, "Zandronum-LICENSE.txt"))
-    shutil.copyfile(os.path.join(ROOT, "engine", "docs", "BUILDLIC.TXT"), os.path.join(lic, "BUILDLIC.TXT"))
-    if FREEDOOM_COPYING:
-        shutil.copyfile(FREEDOOM_COPYING, os.path.join(lic, "Freedoom-COPYING.txt"))
-    else:
-        sys.exit("set FREEDOOM_COPYING to Freedoom's COPYING.adoc")
+    shutil.copyfile(os.path.join(ENGINE, "LICENSE.txt"), os.path.join(lic, "Zandronum-LICENSE.txt"))
+    shutil.copyfile(os.path.join(ENGINE, "docs", "BUILDLIC.TXT"), os.path.join(lic, "BUILDLIC.TXT"))
+    shutil.copyfile(os.path.join(ROOT, "licenses", "Freedoom-COPYING.txt"), os.path.join(lic, "Freedoom-COPYING.txt"))
+    open(os.path.join(OUT, ".nojekyll"), "w").close()
     with open(os.path.join(OUT, "SOURCE.md"), "w") as fh:
         fh.write(f"""# Source code
 
 This is a browser build (WebAssembly) of Q-Zandronum, a fork of Zandronum,
 running Freedoom.
 
+- Page, multiplayer and build scripts: https://github.com/DaveLearn/qz-web
 - Engine source, including the browser port: {SOURCE_URL}
 - Upstream engine: https://github.com/IgeNiaI/Q-Zandronum
 - Freedoom: https://freedoom.github.io/ (licence in licenses/Freedoom-COPYING.txt)
@@ -75,7 +78,7 @@ running Freedoom.
 Engine licences: licenses/Zandronum-LICENSE.txt, licenses/BUILDLIC.TXT, and
 the notices in each source file.
 """)
-    total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) for f in fs)
+    total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(OUT) if ".git" not in dp.split(os.sep) for f in fs)
     print(f"assembled {OUT}: {total / 1e6:.1f} MB")
 
 

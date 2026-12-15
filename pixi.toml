@@ -1,6 +1,6 @@
 [workspace]
-name = "qcde-web"
-description = "Q-Zandronum (QCDE engine) with a GLES3 renderer, ported to WebAssembly"
+name = "qz-web"
+description = "Q-Zandronum (Freedoom, QCDE) in the browser, with peer-to-peer multiplayer"
 channels = ["conda-forge"]
 platforms = ["linux-64"]
 
@@ -64,7 +64,10 @@ build-wasm-server = { cmd = "bash -c 'source .emsdk/emsdk_env.sh >/dev/null 2>&1
 # Assembles build/web (page + engine + symlinked game data) and serves it.
 stage-web = "python3 web/stage.py"
 serve-web = { cmd = "python3 web/serve.py 8080 build/web", depends-on = ["stage-web"] }
-publish-nettest = "bash web/publish_nettest.sh"
+# Assembles the public site in build/site (a checkout of the gh-pages
+# branch), and publish-site commits and pushes it to GitHub Pages.
+build-site = { cmd = "python3 web/build_site.py", depends-on = ["stage-web"] }
+publish-site = { cmd = "bash web/publish_site.sh", depends-on = ["build-site"] }
 
 [environments]
 default = { features = ["native"], solve-group = "default" }
