@@ -345,6 +345,96 @@
      }
     ]
    }
+  },
+  "whodunit": {
+   "label": "WhoDunIt",
+   "files": [
+    {
+     "url": "q-zandronum.pk3",
+     "path": "/q-zandronum.pk3",
+     "size": 852158,
+     "mtime": 1797320861
+    },
+    {
+     "url": "skulltag_actors.pk3",
+     "path": "/skulltag_actors.pk3",
+     "size": 57326,
+     "mtime": 1797320861
+    },
+    {
+     "url": "brightmaps.pk3",
+     "path": "/brightmaps.pk3",
+     "size": 245157,
+     "mtime": 1797320861
+    },
+    {
+     "url": "data-freedoom2.wad",
+     "path": "/data/freedoom2.wad",
+     "size": 28787748,
+     "mtime": 0
+    },
+    {
+     "url": "whodunit.pk3",
+     "path": "/data/whodunit.pk3",
+     "size": 88578958,
+     "mtime": 1797393910
+    }
+   ],
+   "args": [
+    "-iwad",
+    "/data/freedoom2.wad",
+    "-width",
+    "1280",
+    "-height",
+    "720",
+    "+fullscreen",
+    "0",
+    "+vid_renderer",
+    "1",
+    "+snd_backend",
+    "openal",
+    "-file",
+    "/data/whodunit.pk3"
+   ],
+   "single": [
+    "+survival",
+    "1",
+    "+map",
+    "WDI07"
+   ],
+   "host": {
+    "kind": "whodunit",
+    "maps": [
+     "WDI01",
+     "WDI02",
+     "WDI03",
+     "WDI04",
+     "WDI05",
+     "WDI06",
+     "WDI07",
+     "WDI08",
+     "WDI09",
+     "WDI10",
+     "WDI11",
+     "WDI12",
+     "WDI13"
+    ],
+    "names": [
+     "Asylum",
+     "Now Museum, Now You Don't!",
+     "Clock Town",
+     "Confinement",
+     "Men's Night Out",
+     "Surrounded",
+     "Cradle Under The Star",
+     "St. Mercy Hospital",
+     "Applesauce Factory",
+     "Slaughter Seminar",
+     "Bunker Down",
+     "Where-house",
+     "Echo Ridge"
+    ]
+   }
   }
  }
 }

@@ -34,20 +34,24 @@
   #home .pick:hover::before, #home .pick:focus-visible::before { transform: scale(1); filter: brightness(.7); }
   #home .fd { --bg: url(ui/freedoom/bossback.png); border-right: 2px solid #000; }
   #home .fd::before { image-rendering: pixelated; }
-  #home .fd .logo { width: min(36vw, 480px); }
+  #home .fd .logo { width: min(26vw, 480px); }
   #home .qc { --bg: radial-gradient(70% 60% at 50% 110%, #ff6a1a55, transparent 70%), linear-gradient(160deg, #1c1a19, #070707); }
   #home .qc.art::before { filter: blur(10px) brightness(.4); }
   #home .qc.art:hover::before, #home .qc.art:focus-visible::before { filter: blur(6px) brightness(.55); }
   #home .qc img.logo { -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent); mask-image: radial-gradient(closest-side, #000 72%, transparent); }
-  #home .qc .logo { width: min(36vw, 460px); filter: drop-shadow(0 8px 30px #000); }
+  #home .qc .logo { width: min(30vw, 460px); filter: drop-shadow(0 8px 30px #000); }
   #home .qc .wordmark { font: 900 clamp(54px, 9vw, 120px)/.9 Impact, "Arial Narrow", sans-serif; letter-spacing: .02em; color: #d9d6d2;
                         text-shadow: 0 2px 0 #000, 0 0 40px #ff5a1f66; }
   #home .qc .wordmark b { color: #e0331b; }
+  #home .wd { --bg: url(ui/whodunit/back.png); border-left: 2px solid #000; }
+  #home .wd::before { background-position: 72% 60%; }
+  #home .wd .logo { width: min(30vw, 560px); filter: drop-shadow(0 4px 14px #000); }
+  #home .pick[hidden] { display: none; }
   #home .sub { font: 600 13px/1.4 system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: #ccc; text-shadow: 0 1px 3px #000; text-align: center; }
   #home .sub small { display: block; letter-spacing: .1em; text-transform: none; color: #999; font-weight: 400; margin-top: 4px; }
   #home .foot { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 12px; color: #777; pointer-events: none; }
   #home .foot a { color: #999; pointer-events: auto; }
-  @media (max-width: 700px) { #home { flex-direction: column; } #home .fd { border-right: 0; border-bottom: 2px solid #000; } #home .pick .logo { width: 70vw; } }
+  @media (max-width: 700px) { #home { flex-direction: column; } #home .fd { border-right: 0; border-bottom: 2px solid #000; } #home .wd { border-left: 0; border-top: 2px solid #000; } #home .pick .logo { width: 70vw; } }
 
   /* Freedoom: the game's own menu, drawn on a 320x200 canvas shown at 4:3 */
   #fdscreen { display: flex; align-items: center; justify-content: center; background: #000; }
@@ -63,6 +67,16 @@
   #qcscreen .title b i { font-style: normal; color: #e0331b; }
   #qcscreen .title span { margin-top: 8px; letter-spacing: .3em; font-size: 13px; color: #aaa; text-transform: uppercase; }
   #qcscreen .back { position: absolute; left: 14px; top: 14px; z-index: 2; }
+  /* WhoDunIt uses QCDE's menu in other colours */
+  [data-game=whodunit] #qcscreen { background: linear-gradient(#0006, #000a), url(ui/whodunit/back.png) center 60% / cover fixed no-repeat #000; }
+  [data-game=whodunit] #qcscreen .title img { width: min(620px, 84vw); filter: drop-shadow(0 4px 14px #000); }
+  [data-game=whodunit] #qcscreen:not(.art) .qcbtn { box-shadow: inset 0 -3px 0 #b3121d; }
+  [data-game=whodunit] #qcscreen:not(.art) .qcbtn:hover { box-shadow: inset 0 -3px 0 #e0313d, 0 0 24px #b3121d55; }
+  [data-game=whodunit] .qcpanel { border-top-color: #b3121d; }
+  [data-game=whodunit] #hostcfg .row:hover { border-left-color: #b3121d; }
+  [data-game=whodunit] #hostcfg .arrow, [data-game=whodunit] .qcpanel a { color: #e5636b; }
+  [data-game=whodunit] #hostcfg .arrow:hover { border-color: #b3121d; background: #240a0c; }
+  #hostcfg p { margin: 10px 0; line-height: 1.5; }
   .qcbody { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 16px 48px; }
   .qcbtn { width: 336px; height: 72px; max-width: 86vw; padding: 0; border: 0; border-radius: 0; background-color: transparent; background-image: var(--img); background-size: 100% 100%; background-repeat: no-repeat; background-position: center;
            display: flex; align-items: center; justify-content: center; color: #e8dccb; font: 700 20px system-ui; letter-spacing: .08em; text-transform: uppercase; }
@@ -103,6 +117,7 @@
   progress { width: 100%; height: 6px; border: 0; background: #ffffff1a; appearance: none; -webkit-appearance: none; }
   progress::-webkit-progress-bar { background: #ffffff1a; } progress::-webkit-progress-value { background: #e0331b; } progress::-moz-progress-bar { background: #e0331b; }
   #loader[data-game=qcde] progress::-webkit-progress-value { background: #ff6a1a; } #loader[data-game=qcde] progress::-moz-progress-bar { background: #ff6a1a; }
+  #loader[data-game=whodunit] #loadscreen { --bg: linear-gradient(#0005, #0005), url(ui/whodunit/back.png); }
   #status { min-height: 1.4em; color: #ccc; margin-top: 10px; }
   #svconsole { position: fixed; right: 12px; top: 52px; width: min(560px, 90vw); z-index: 3; background: #000d; border: 1px solid #444; border-radius: 6px; }
   #svconsole[hidden] { display: none; }
@@ -128,11 +143,12 @@
   <section id="home" class="screen" hidden>
     <a class="pick fd" href="#freedoom"><img class="logo pix" src="ui/freedoom/m_doom.png" alt="Freedoom"><span class="sub">Classic Doom<small>Free and included, ready to play</small></span></a>
     <a class="pick qc" href="#qcde"><span class="wordmark">QC<b>:</b>DE</span><span class="sub">Quake Champions: Doom Edition<small>Uses your own copy of the mod</small></span></a>
+    <a class="pick wd" href="#whodunit" hidden><img class="logo" src="ui/whodunit/logo.png" alt="Who Dun It"><span class="sub">Murder mystery for 2 or more<small>Free and included, ready to play</small></span></a>
     <div class="foot"><a href="https://davelearn.github.io/netfest/">More games at Netfest</a> &middot; <a href="SOURCE.md">source &amp; licences</a></div>
   </section>
   <section id="fdscreen" class="screen" hidden><canvas id="fdcanvas" class="pix" width="320" height="200" tabindex="0"></canvas></section>
   <section id="qcscreen" class="screen" hidden>
-    <div class="banner"><div class="title"><b>QC<i>:</i>DE</b><span>Quake Champions: Doom Edition</span></div></div>
+    <div class="banner"><div class="title"><b id="qctitle"></b><span id="qcsub"></span></div></div>
     <div class="qcbody">
       <div id="userfiles" class="qcpanel" hidden></div>
       <div id="qcmenu" class="qcbody" hidden></div>
@@ -849,21 +865,31 @@ const GAME_MODES = [
 // instagib, rotate}.
 function hostArgs(profile, o) {
   const h = profile.host || { maps: [o.map] };
+  if (h.kind === 'whodunit') {
+    // It only works as Survival, and sets the other rules itself. Its own
+    // settings don't exist until something sets them, hence +set.
+    const args = ['+survival', '1', '+sv_survivalcountdowntime', '5',
+      '+set', 'wdi_safety_time', String(o.safety), '+set', 'wdi_blacklist_rounds', String(o.sitout)];
+    if (o.rotate) args.push(...mapRotation(h, o.map));
+    return args;
+  }
   const args = ['+' + o.mode, '1', '+fraglimit', String(o.frags), '+timelimit', String(o.time)];
   if (o.mode === 'ctf') args.push('+pointlimit', '5');
   if (o.bots > 0) args.push('+sv_minplayers', String(o.bots));
   if (o.instagib) args.push('+instagib', '1');
-  if (o.rotate) {
-    args.push('+sv_maprotation', '1');
-    const i = Math.max(0, h.maps.indexOf(o.map));
-    for (const m of h.maps.slice(i).concat(h.maps.slice(0, i))) args.push('+addmap', m);
-  }
+  if (o.rotate) args.push(...mapRotation(h, o.map));
   return args.concat(h.args || []);
+}
+// Every map, starting from the chosen one.
+function mapRotation(h, first) {
+  const i = Math.max(0, h.maps.indexOf(first));
+  return ['+sv_maprotation', '1', ...h.maps.slice(i).concat(h.maps.slice(0, i)).flatMap((m) => ['+addmap', m])];
 }
 
 function defaultHostSettings(profile) {
   const h = profile.host || { maps: ['MAP01'], fraglimit: 20, timelimit: 10 };
   const map = (params.get('map') || h.maps[0]).toUpperCase();
+  if (h.kind) return settingsFrom(profile, hostOptions(profile));
   return { map, args: hostArgs(profile, { mode: 'deathmatch', map, frags: h.fraglimit, time: h.timelimit, bots: h.bots || 0, instagib: false, rotate: true }) };
 }
 
@@ -871,9 +897,17 @@ function defaultHostSettings(profile) {
 function hostOptions(profile) {
   const h = profile.host || { maps: ['MAP01'], fraglimit: 20, timelimit: 10 };
   const want = (params.get('map') || '').toUpperCase();
+  const first = h.maps.includes(want) ? want : h.maps[0];
+  if (h.kind === 'whodunit') return [
+    { key: 'map', label: 'First map', type: 'list', values: h.maps.map((m, i) => [m, h.names[i]]), value: first },
+    { key: 'safety', label: 'Murderer picked after', type: 'num', min: 5, max: 120, step: 5, value: 30, unit: ' s' },
+    // The mod's own default of 5 makes it easy to work out who is left in a small group
+    { key: 'sitout', label: 'Murderer sits out', type: 'num', min: 1, max: 10, step: 1, value: 1, unit: ' rounds' },
+    { key: 'rotate', label: 'Play all maps in turn', type: 'bool', value: true },
+  ];
   return [
     { key: 'mode', label: 'Mode', type: 'list', values: GAME_MODES, value: 'deathmatch' },
-    { key: 'map', label: 'First map', type: 'list', values: h.maps.map((m) => [m, m]), value: h.maps.includes(want) ? want : h.maps[0] },
+    { key: 'map', label: 'First map', type: 'list', values: h.maps.map((m) => [m, m]), value: first },
     { key: 'frags', label: 'Frag limit', type: 'num', min: 0, max: 500, step: 5, value: h.fraglimit, zero: 'None' },
     { key: 'time', label: 'Time limit', type: 'num', min: 0, max: 120, step: 1, value: h.timelimit, unit: ' min', zero: 'None' },
     { key: 'bots', label: 'Bots', type: 'num', min: 0, max: 16, step: 1, value: h.bots || 0, zero: 'None' },
@@ -884,7 +918,7 @@ function hostOptions(profile) {
 function optionText(o) {
   if (o.type === 'list') return (o.values.find((v) => v[0] === o.value) || [, o.value])[1];
   if (o.type === 'bool') return o.value ? 'Yes' : 'No';
-  return o.value === 0 && o.zero ? o.zero : o.value + (o.unit || '');
+  return o.value === 0 && o.zero ? o.zero : o.value + (o.value === 1 ? (o.unit || '').replace(/s$/, o.unit === ' s' ? 's' : '') : o.unit || '');
 }
 function changeOption(o, dir) {
   if (o.type === 'bool') o.value = !o.value;
@@ -1114,6 +1148,17 @@ async function freedoomScreen(profile, actions) {
   cv.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
 }
 
+// --- WhoDunIt and QCDE share a menu ------------------------------------------
+const LOOKS = {
+  qcde: { title: 'QC<i>:</i>DE', sub: 'Quake Champions: Doom Edition', single: 'Single player' },
+  whodunit: { title: '<img src="ui/whodunit/logo.png" alt="Who Dun It">', sub: '', single: 'Look around alone', rules: [
+    'Everyone starts with their fists, and weapons are scattered around. After a short truce, one player is secretly told: <b>you are the murderer</b>.',
+    'The murderer has to kill everyone, quietly, with a knife and some nasty traps. Wait too long between kills and they lose their mind.',
+    'Everyone else has to find the murderer. Kill an innocent by mistake and everyone will see it. Do it twice and you are out.',
+    'Two can play, but it gets good with four or more. It is dark on purpose: turn up Brightness in the game\'s display options if you need to.',
+    '<b>Q</b> medkit &middot; <b>V</b> drop weapon &middot; <b>G</b> draw the knife &middot; <b>F</b> smoke bomb &middot; <b>F1</b> the game\'s own help'] },
+};
+
 // --- QCDE: themed with art read from the player's own copy -----------------
 // A remote file read with HTTP range requests, shaped like the parts of
 // Blob the zip reader uses (the dev server serves QCDE instead of caching it).
@@ -1212,13 +1257,16 @@ function arrowNav(box) {
   };
 }
 
-async function qcdeScreen(profile, store, actions) {
-  showScreen('qcscreen', 'qcde');
+async function qcdeScreen(profile, store, actions, game = 'qcde') {
+  showScreen('qcscreen', game);
+  const look = LOOKS[game];
+  $('qctitle').innerHTML = look.title;
+  $('qcsub').textContent = look.sub;
   const scr = $('qcscreen'), menu = $('qcmenu'), cfg = $('hostcfg');
   menu.hidden = cfg.hidden = true;
   await ensureUserFiles(profile, store);
   if (scr.hidden) return;
-  const art = await loadQcdeArt(profile, store).catch((e) => { console.warn('QCDE menu art:', e); return null; });
+  const art = game !== 'qcde' ? null : await loadQcdeArt(profile, store).catch((e) => { console.warn('QCDE menu art:', e); return null; });
   scr.classList.toggle('art', !!art);
   if (art) scr.style.setProperty('--banner', `url(${art.banner})`);
   const text = (s, color) => art ? art.font.canvas(s, color) : Object.assign(document.createElement('span'), { textContent: s });
@@ -1226,12 +1274,21 @@ async function qcdeScreen(profile, store, actions) {
   const showMain = () => {
     cfg.hidden = true;
     menu.replaceChildren(
-      qcButton(art, 'Single player', () => actions.single()),
-      qcButton(art, 'Host multiplayer', showHost),
+      ...(look.rules ? [qcButton(art, 'Host multiplayer', showHost), qcButton(art, 'How to play', showRules), qcButton(art, look.single, () => actions.single())]
+        : [qcButton(art, look.single, () => actions.single()), qcButton(art, 'Host multiplayer', showHost)]),
       qcButton(art, 'Back', leaveMenu, true));
     arrowNav(menu);
     menu.hidden = false;
     menu.querySelector('button').focus();
+  };
+  const showRules = () => {
+    menu.hidden = true;
+    const acts = Object.assign(document.createElement('div'), { className: 'actions' });
+    acts.append(qcButton(art, 'Back', showMain, true));
+    cfg.innerHTML = '<b>How to play</b>' + look.rules.map((r) => `<p>${r}</p>`).join('') + '<div class="hint">By Conflagrated, Theshooter7, TheMisterCat, Peanut, Zeberpal and others. <a href="whodunit.txt" target="_blank" rel="noopener">Credits and the authors\' notes</a></div>';
+    cfg.append(acts);
+    cfg.hidden = false;
+    acts.querySelector('button').focus();
   };
   const showHost = () => {
     menu.hidden = true;
@@ -1276,6 +1333,7 @@ async function qcdeScreen(profile, store, actions) {
 // player's copy is in this browser.
 async function homeScreen(manifest, store) {
   showScreen('home', '');
+  document.querySelector('#home .wd').hidden = !manifest.profiles.whodunit;
   const qc = manifest.profiles.qcde, half = document.querySelector('#home .qc');
   if (!qc || half.classList.contains('art')) return;
   const states = await userFileStates(qc, store).catch(() => []);
@@ -1400,6 +1458,7 @@ async function start(profileName, manifest, hostConfig) {
     args.push(profile.args[i]);
   }
   args.push('-width', String(w), '-height', String(h));
+  if (!hosting && !joining && profile.single) args.push(...profile.single);
   if (params.get('map')) args.push('+map', params.get('map'));
   if (params.get('extra')) args.push(...params.get('extra').split(' ').filter(Boolean));
   if (hosting) {
@@ -1465,6 +1524,7 @@ async function start(profileName, manifest, hostConfig) {
       const h = location.hash.slice(1);
       if (h === 'freedoom' && manifest.profiles.freedoom) freedoomScreen(manifest.profiles.freedoom, play('freedoom')).catch(fail);
       else if (h === 'qcde' && manifest.profiles.qcde) qcdeScreen(manifest.profiles.qcde, store, play('qcde')).catch(fail);
+      else if (h === 'whodunit' && manifest.profiles.whodunit) qcdeScreen(manifest.profiles.whodunit, store, play('whodunit'), 'whodunit').catch(fail);
       else homeScreen(manifest, store).catch(fail);
     };
     window.addEventListener('hashchange', route);
