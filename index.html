@@ -140,7 +140,7 @@
     </div>
   </section>
   <section id="loadscreen" class="screen" hidden>
-    <div id="loadbox"><progress id="progress" max="1" value="0" hidden></progress><div id="status"></div></div>
+    <div id="loadbox"><progress id="progress" max="1" value="0" hidden></progress><div id="status"></div><button id="again" hidden>Try again</button></div>
   </section>
   <div id="error"></div>
 </div>
@@ -157,7 +157,7 @@
 //   env=A=1,B=2     environment variables     autoshot=N  screenshot at tic N
 //   nocache / clearcache                      game-data cache control
 //   host            run a multiplayer server here and join it (sv=<server args>)
-//   join=<code>&h=<host peer id>   join a hosted game (from the invite link)
+//   join=<code>   join a hosted game (from the invite link)
 //   via=torrent     WebRTC signalling over BitTorrent trackers (default Nostr)
 //   lan=1           no STUN: only players on the same network can connect
 //   frametimes      record per-frame work time (qzFrameReport() in the console);
@@ -538,6 +538,8 @@ async function filesFromHost(profile, store, missing) {
   const total = missing.reduce((n, f) => n + f.size, 0);
 
   const transfer = async () => {
+    finding.show = (text) => { if (text) msg.textContent = text; };
+    finding.show(finding.text);
     const client = new PeerFilesClient((await linkToHost(profile)).files);
     const offered = new Map((await client.list()).map((f) => [f.name, f.size]));
     for (const f of missing) if (offered.get(f.name) !== f.size) throw new Error(`The host doesn't have ${f.name}.`);
@@ -585,7 +587,7 @@ async function ensureUserFiles(profile, store) {
   const panel = $('userfiles');
   const info = profile.userFiles;
   let problem = '';
-  if (store && params.has('join') && params.has('h')) {
+  if (store && params.has('join')) {
     try {
       if (await filesFromHost(profile, store, states.filter((x) => x.state === 'missing').map((x) => x.f))) { panel.hidden = true; return; }
     } catch (e) {
@@ -747,46 +749,34 @@ new MutationObserver(fitCanvas).observe(canvas, { attributes: true, attributeFil
 
 // --- Start a profile ---------------------------------------------------
 // --- Multiplayer over WebRTC --------------------------------------------
-// The host shares an invite link. Trystero passes the WebRTC connection
-// details over public Nostr relays or BitTorrent trackers, encrypted with
-// the room code. Each guest then gets a data channel to the host that
-// behaves like UDP (unordered, no retransmits) for game packets.
-const GAME_CHANNEL_ID = 1000;   // negotiated id; Trystero's own channel is auto-numbered
+// The host shares an invite link, and p2p.js makes the connections. Each
+// guest then gets a data channel to the host that behaves like UDP
+// (unordered, no retransmits) for game packets.
+const GAME_CHANNEL_ID = 1000;   // negotiated id
 
-function newRoomCode() {
-  const abc = '23456789abcdefghjkmnpqrstuvwxyz';
-  const r = crypto.getRandomValues(new Uint8Array(12));
-  return [0, 4, 8].map((i) => Array.from(r.slice(i, i + 4), (b) => abc[b % abc.length]).join('')).join('-');
-}
-
-async function joinNetRoom(code) {
-  const trystero = await import('./vendor/trystero-0.27.0.mjs');
-  const via = params.get('via') === 'torrent' ? 'torrent' : 'nostr';
-  const config = { appId: 'qcde-web', password: code };
-  if (params.get('lan') === '1') config.rtcConfig = { iceServers: [] };
-  const room = trystero[via].joinRoom(config, code);
-  room.onError((e) => log(`[net] ${e.code || ''} ${e.message || e}`));
-  window.qzRoom = room;
-  return room;
-}
-
-function openGameChannel(room, peerId) {
-  const pc = room.getPeers()[peerId] && room.getPeers()[peerId].connection;
-  if (!pc) return null;
-  return pc.createDataChannel('game', { negotiated: true, id: GAME_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
-}
+const openGameChannel = (pc) => pc.createDataChannel('game', { negotiated: true, id: GAME_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
+let siteBuild = '';   // from the manifest
+const p2p = () => import('./p2p.js' + (siteBuild ? `?v=${siteBuild}` : ''));
+const roomOptions = () => ({ app: 'qcde-web', via: params.get('via'), lan: params.get('lan') === '1', log });
 
 // Host: open a room, hand each player who arrives to the router, and offer
 // the invite link.
 // shared: Map of name -> Blob, game files to send to players without them.
 async function hostNetRoom(router, profileName, shared) {
-  const code = newRoomCode();
-  const room = await joinNetRoom(code);
-  const self = await room.getSelf();
+  const addrs = new Map();
+  const leave = (id) => { if (addrs.has(id)) { router.removePeer(addrs.get(id)); log(`[net] player ${id} left`); addrs.delete(id); } };
+  const code = await (await p2p()).host(roomOptions(), {
+    onLeave: leave,
+    onGuest: (id, pc) => {
+      const ch = openGameChannel(pc);
+      if (shared.size) shareFiles(pc, id, shared);
+      const add = () => { if (!addrs.has(id)) { addrs.set(id, router.addPeer(ch)); log(`[net] player ${id} is ${addrs.get(id)}`); } };
+      if (ch.readyState === 'open') add(); else ch.onopen = add;
+    },
+  });
   const link = new URL(location.pathname, location.href);
   link.searchParams.set('profile', profileName);
   link.searchParams.set('join', code);
-  link.searchParams.set('h', self.peerId);
   for (const k of ['via', 'lan']) if (params.get(k)) link.searchParams.set(k, params.get(k));
   window.qzInviteLink = link.toString();
   log('[net] invite link: ' + qzInviteLink);
@@ -797,16 +787,6 @@ async function hostNetRoom(router, profileName, shared) {
     catch (e) { prompt('Invite link:', qzInviteLink); }
     setTimeout(() => (btn.textContent = 'Copy invite link'), 1500);
   };
-  const addrs = new Map();
-  room.onPeerJoin(({ peerId }) => {
-    const ch = openGameChannel(room, peerId);
-    if (!ch) { log(`[net] no direct connection to ${peerId.slice(0, 6)}`); return; }
-    if (shared.size) shareFiles(room.getPeers()[peerId].connection, peerId, shared);
-    ch.onopen = () => { addrs.set(peerId, router.addPeer(ch)); log(`[net] player ${peerId.slice(0, 6)} connected as ${addrs.get(peerId)}`); };
-  });
-  room.onPeerLeave(({ peerId }) => {
-    if (addrs.has(peerId)) { router.removePeer(addrs.get(peerId)); log(`[net] player ${peerId.slice(0, 6)} left`); addrs.delete(peerId); }
-  });
 }
 
 // Host: offers the game files to one player, and shows in the toolbar how
@@ -820,7 +800,7 @@ function shareFiles(connection, peerId, shared) {
   };
   const ch = peerFilesChannel(connection);
   peerFilesServe(ch, shared, { log, onProgress: (sent) => {
-    if (!sending.has(peerId)) log(`[files] sending game files to ${peerId.slice(0, 6)}`);
+    if (!sending.has(peerId)) log(`[files] sending game files to player ${peerId}`);
     sending.set(peerId, Math.min(1, sent / total));
     // Done, or they only needed some of the files and have stopped asking.
     clearTimeout(ch.quiet);
@@ -833,28 +813,29 @@ function shareFiles(connection, peerId, shared) {
 // Guest: the connection to the host, made once: first for missing game
 // files if need be, then for the game. Resolves with {game, files}.
 let hostLink = null;
+// How the search for the host is going: shown wherever the player is looking
+const finding = { text: '', show: () => {}, set(text) { this.text = text; this.show(text); }, retry: () => {} };
 function linkToHost(profile) {
-  if (!hostLink) hostLink = connectToHost(params.get('join'), params.get('h'), !!profile.userFiles);
+  if (!hostLink) hostLink = connectToHost(params.get('join'), !!profile.userFiles);
   return hostLink;
 }
 
 // Guest: resolves with the open channels to the host.
-function connectToHost(code, hostId, wantFiles) {
-  return new Promise(async (resolve) => {
-    const room = await joinNetRoom(code);
-    room.onPeerJoin(({ peerId }) => {
-      if (peerId !== hostId) return;   // other guests: not needed
-      const ch = openGameChannel(room, peerId);
-      if (!ch) { log('[net] could not connect directly to the host'); return; }
-      const pc = room.getPeers()[peerId].connection;
-      const files = wantFiles ? peerFilesChannel(pc) : null;
-      const ready = [ch, files].filter(Boolean).map((c) => new Promise((open) => (c.onopen = open)));
-      Promise.all(ready).then(() => { log('[net] connected to host'); resolve({ game: ch, files }); });
+async function connectToHost(code, wantFiles) {
+  const found = (await p2p()).connect(code, roomOptions(), {
+    onStatus: (text) => finding.set(text),
+    onLost: () => log('[net] host left'),
+    setup: (pc) => {
+      const game = openGameChannel(pc), files = wantFiles ? peerFilesChannel(pc) : null;
       // Tell the host at once, so it stops sending and drops the player.
-      addEventListener('pagehide', () => { ch.close(); if (files) files.close(); pc.close(); });
-    });
-    room.onPeerLeave(({ peerId }) => { if (peerId === hostId) log('[net] host left'); });
+      addEventListener('pagehide', () => { game.close(); if (files) files.close(); pc.close(); });
+      return { game, files };
+    },
   });
+  finding.retry = found.retry;
+  const link = await found;
+  await Promise.all([link.game, link.files].filter(Boolean).map((c) => new Promise((open) => { if (c.readyState === 'open') open(); else c.addEventListener('open', open, { once: true }); })));
+  return link;
 }
 
 // Host settings, asked before a hosted game starts. Resolves with
@@ -1369,7 +1350,7 @@ async function start(profileName, manifest, hostConfig) {
   statusEl.textContent = 'Loading engine…';
   // Multiplayer: ?host runs a server in a Web Worker and joins it.
   const hosting = params.has('host');
-  const joining = params.has('join') && params.has('h');
+  const joining = params.has('join');
   if (joining) linkToHost(profile);
   if (hosting || joining) await loadScript('qznet.js' + v);
   await loadScript('q-zandronum.js' + v);
@@ -1430,6 +1411,9 @@ async function start(profileName, manifest, hostConfig) {
     args.splice(0, args.length, ...qzJoinArgs(args));
     $('loader').classList.remove('hidden');
     statusEl.textContent = 'Connecting to the host…';
+    finding.show = (text) => { if (text) statusEl.textContent = text; $('again').hidden = !text; };
+    finding.show(finding.text);
+    $('again').onclick = () => finding.retry();
     window.qzLink = new QZGuestLink(Module, (await hostLink).game);
   }
   const autoshot = params.get('autoshot');
@@ -1459,6 +1443,7 @@ async function start(profileName, manifest, hostConfig) {
 (async () => {
   try {
     const manifest = await (await fetch('manifest.json', { cache: 'no-cache' })).json();
+    siteBuild = manifest.build || '';
     await loadScript('peerfiles.js' + (manifest.build ? `?v=${manifest.build}` : ''));
     const store = params.has('nocache') ? null : await openDataStore(false);
     const fail = (e) => { $('error').textContent = 'Error: ' + e.message; console.error(e); };
