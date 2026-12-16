@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WASM = os.path.join(ROOT, "build", "wasm")
@@ -113,6 +114,12 @@ def main():
                 sys.exit("build/whodunit/whodunit.pk3 isn't the released file")
         for f in ("whodunit.pk3", "whodunit.txt"):
             link(os.path.join(WHODUNIT, f), f)
+        # Its own logo and console background, for its menu here
+        os.makedirs(os.path.join(OUT, "ui", "whodunit"), exist_ok=True)
+        with zipfile.ZipFile(os.path.join(WHODUNIT, "whodunit.pk3")) as z:
+            for name, f in (("Graphics/WDIMAIN.png", "logo.png"), ("Graphics/CONBACK.png", "back.png")):
+                with open(os.path.join(OUT, "ui", "whodunit", f), "wb") as fh:
+                    fh.write(z.read(name))
         whodunit = freedoom + [entry("whodunit.pk3", "/data/whodunit.pk3")]
 
     # Build id: changes whenever the engine or a page script does. The page

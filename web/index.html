@@ -43,9 +43,9 @@
   #home .qc .wordmark { font: 900 clamp(54px, 9vw, 120px)/.9 Impact, "Arial Narrow", sans-serif; letter-spacing: .02em; color: #d9d6d2;
                         text-shadow: 0 2px 0 #000, 0 0 40px #ff5a1f66; }
   #home .qc .wordmark b { color: #e0331b; }
-  #home .wd { --bg: radial-gradient(9vw 9vw at 72% 20%, #e9e4d2 48%, #e9e4d233 52%, transparent 100%), linear-gradient(#0b0f1c, #141018 55%, #2a0508); border-left: 2px solid #000; }
-  #home .wd .wordmark { font: 400 clamp(44px, 6.4vw, 92px)/.95 Georgia, "Times New Roman", serif; letter-spacing: -.01em; color: #d8d2c4; text-shadow: 0 2px 0 #000, 0 0 34px #a30f1a88; }
-  #home .wd .wordmark b { color: #b3121d; font-style: italic; font-weight: 400; }
+  #home .wd { --bg: url(ui/whodunit/back.png); border-left: 2px solid #000; }
+  #home .wd::before { background-position: 72% 60%; }
+  #home .wd .logo { width: min(30vw, 560px); filter: drop-shadow(0 4px 14px #000); }
   #home .pick[hidden] { display: none; }
   #home .sub { font: 600 13px/1.4 system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: #ccc; text-shadow: 0 1px 3px #000; text-align: center; }
   #home .sub small { display: block; letter-spacing: .1em; text-transform: none; color: #999; font-weight: 400; margin-top: 4px; }
@@ -68,9 +68,8 @@
   #qcscreen .title span { margin-top: 8px; letter-spacing: .3em; font-size: 13px; color: #aaa; text-transform: uppercase; }
   #qcscreen .back { position: absolute; left: 14px; top: 14px; z-index: 2; }
   /* WhoDunIt uses QCDE's menu in other colours */
-  [data-game=whodunit] #qcscreen { background: radial-gradient(120px 120px at 78% 120px, #e9e4d2 46%, #e9e4d222 52%, transparent 100%), radial-gradient(80% 45% at 50% 105%, #8f0c1640, transparent 70%), linear-gradient(#0b0f1c, #0c0a0e 60%); }
-  [data-game=whodunit] #qcscreen .title b { font: 400 clamp(48px, 8vw, 96px)/.9 Georgia, "Times New Roman", serif; color: #d8d2c4; text-shadow: 0 0 40px #a30f1a88; }
-  [data-game=whodunit] #qcscreen .title b i { font-style: italic; color: #b3121d; }
+  [data-game=whodunit] #qcscreen { background: linear-gradient(#0006, #000a), url(ui/whodunit/back.png) center 60% / cover fixed no-repeat #000; }
+  [data-game=whodunit] #qcscreen .title img { width: min(620px, 84vw); filter: drop-shadow(0 4px 14px #000); }
   [data-game=whodunit] #qcscreen:not(.art) .qcbtn { box-shadow: inset 0 -3px 0 #b3121d; }
   [data-game=whodunit] #qcscreen:not(.art) .qcbtn:hover { box-shadow: inset 0 -3px 0 #e0313d, 0 0 24px #b3121d55; }
   [data-game=whodunit] .qcpanel { border-top-color: #b3121d; }
@@ -118,7 +117,7 @@
   progress { width: 100%; height: 6px; border: 0; background: #ffffff1a; appearance: none; -webkit-appearance: none; }
   progress::-webkit-progress-bar { background: #ffffff1a; } progress::-webkit-progress-value { background: #e0331b; } progress::-moz-progress-bar { background: #e0331b; }
   #loader[data-game=qcde] progress::-webkit-progress-value { background: #ff6a1a; } #loader[data-game=qcde] progress::-moz-progress-bar { background: #ff6a1a; }
-  #loader[data-game=whodunit] #loadscreen { --bg: radial-gradient(120px 120px at 78% 120px, #e9e4d2 46%, #e9e4d222 52%, transparent 100%), linear-gradient(#0b0f1c, #0c0a0e 60%, #240508); }
+  #loader[data-game=whodunit] #loadscreen { --bg: linear-gradient(#0005, #0005), url(ui/whodunit/back.png); }
   #status { min-height: 1.4em; color: #ccc; margin-top: 10px; }
   #svconsole { position: fixed; right: 12px; top: 52px; width: min(560px, 90vw); z-index: 3; background: #000d; border: 1px solid #444; border-radius: 6px; }
   #svconsole[hidden] { display: none; }
@@ -144,7 +143,7 @@
   <section id="home" class="screen" hidden>
     <a class="pick fd" href="#freedoom"><img class="logo pix" src="ui/freedoom/m_doom.png" alt="Freedoom"><span class="sub">Classic Doom<small>Free and included, ready to play</small></span></a>
     <a class="pick qc" href="#qcde"><span class="wordmark">QC<b>:</b>DE</span><span class="sub">Quake Champions: Doom Edition<small>Uses your own copy of the mod</small></span></a>
-    <a class="pick wd" href="#whodunit" hidden><span class="wordmark">Who<b>dun</b>it?</span><span class="sub">Murder mystery for 2 or more<small>Free and included, ready to play</small></span></a>
+    <a class="pick wd" href="#whodunit" hidden><img class="logo" src="ui/whodunit/logo.png" alt="Who Dun It"><span class="sub">Murder mystery for 2 or more<small>Free and included, ready to play</small></span></a>
     <div class="foot"><a href="https://davelearn.github.io/netfest/">More games at Netfest</a> &middot; <a href="SOURCE.md">source &amp; licences</a></div>
   </section>
   <section id="fdscreen" class="screen" hidden><canvas id="fdcanvas" class="pix" width="320" height="200" tabindex="0"></canvas></section>
@@ -1152,7 +1151,7 @@ async function freedoomScreen(profile, actions) {
 // --- WhoDunIt and QCDE share a menu ------------------------------------------
 const LOOKS = {
   qcde: { title: 'QC<i>:</i>DE', sub: 'Quake Champions: Doom Edition', single: 'Single player' },
-  whodunit: { title: 'Who<i>dun</i>it?', sub: 'Trust nobody', single: 'Look around alone', rules: [
+  whodunit: { title: '<img src="ui/whodunit/logo.png" alt="Who Dun It">', sub: '', single: 'Look around alone', rules: [
     'Everyone starts with their fists, and weapons are scattered around. After a short truce, one player is secretly told: <b>you are the murderer</b>.',
     'The murderer has to kill everyone, quietly, with a knife and some nasty traps. Wait too long between kills and they lose their mind.',
     'Everyone else has to find the murderer. Kill an innocent by mistake and everyone will see it. Do it twice and you are out.',
