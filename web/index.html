@@ -792,7 +792,12 @@ const roomOptions = () => ({ app: 'qcde-web', via: params.get('via'), lan: param
 // shared: Map of name -> Blob, game files to send to players without them.
 async function hostNetRoom(router, profileName, shared) {
   const addrs = new Map();
-  const leave = (id) => { if (addrs.has(id)) { router.removePeer(addrs.get(id)); log(`[net] player ${id} left`); addrs.delete(id); } };
+  const leave = (id) => { if (addrs.has(id)) {
+    router.removePeer(addrs.get(id));
+    log(`[net] player ${id} left`);
+    qzServer.postMessage({ type: 'command', text: 'web_drop ' + addrs.get(id) });   // or they stay in the game for 40 seconds
+    addrs.delete(id);
+  } };
   const code = await (await p2p()).host(roomOptions(), {
     onLeave: leave,
     onGuest: (id, pc) => {
