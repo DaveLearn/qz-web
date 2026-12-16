@@ -1160,6 +1160,31 @@ async function freedoomScreen(profile, actions) {
   cv.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
 }
 
+// --- Settings ------------------------------------------------------------
+// The game's own settings file (keys, name, video and sound options), kept in
+// this browser for each game. ?resetsettings starts again from the defaults.
+function keepSettings(Module, game) {
+  const key = 'qz-settings-' + game, path = '/settings.ini';
+  if (params.has('resetsettings')) for (const k of [key, 'qz-keys-' + game]) localStorage.removeItem(k);
+  let saved = localStorage.getItem(key);
+  if (saved) Module.FS.writeFile(path, saved);
+  const save = () => {
+    try {
+      if (!Module._qz_save_settings()) return;
+      const now = Module.FS.readFile(path, { encoding: 'utf8' });
+      if (now !== saved) { localStorage.setItem(key, now); saved = now; }
+    } catch (e) { console.warn('Settings not saved:', e); }
+  };
+  return { args: ['-config', path], start: () => {
+    // There is no telling when a tab will go, so save whenever the player
+    // stops for a moment, and now and then.
+    setInterval(save, 30000);
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) save(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+    addEventListener('pagehide', save);
+  } };
+}
+
 // --- Controls ------------------------------------------------------------
 // What the pop-up shows: [keys, what it does, and what to bind to them if the
 // game doesn't do it itself]. WhoDunIt's own defaults leave out the knife (G is
@@ -1186,9 +1211,13 @@ const keyGroups = (c) => c.groups.map(([name, keys]) => `<div class="keygroup"><
 function setupControls(game) {
   const c = CONTROLS[game], box = $('keys');
   if (!c) return;
-  for (const [, keys] of c.groups) for (const [k, , command] of keys) if (command) qz.ccall('qz_command', null, ['string'], [`bind ${k} "${command}"`]);
+  // Once only: after that the player's own choices are in the saved settings
+  if (!localStorage.getItem('qz-keys-' + game)) {
+    for (const [, keys] of c.groups) for (const [k, , command] of keys) if (command) qz.ccall('qz_command', null, ['string'], [`bind ${k} "${command}"`]);
+    localStorage.setItem('qz-keys-' + game, '1');
+  }
   box.innerHTML = `<h2>How to play</h2><ul>${c.basics.map((b) => `<li>${b}</li>`).join('')}</ul><div class="groups">${keyGroups(c)}</div>
-    <div class="foot"><span>You can change keys in the game's menu. <b>F2</b> brings this back at any time.</span><button type="button">Got it</button></div>`;
+    <div class="foot"><span>These are the keys to begin with: you can change them in the game's menu. <b>F2</b> brings this back at any time.</span><button type="button">Got it</button></div>`;
   const show = (on) => { box.hidden = !on; if (on) localStorage.setItem('qz-controls-' + game, 'seen'); };
   box.querySelector('button').onclick = () => show(false);
   $('keysbutton').hidden = false;
@@ -1545,6 +1574,8 @@ async function start(profileName, manifest, hostConfig) {
     }, 500);
   }
 
+  const settings = keepSettings(Module, profileName);
+  args.push(...settings.args);
   window.qz = Module;
   $('loader').classList.add('hidden');
   updateCaptureUI();
@@ -1552,6 +1583,7 @@ async function start(profileName, manifest, hostConfig) {
   log('args: ' + args.join(' '));
   Module.callMain(args);
   setupControls(profileName);
+  settings.start();
 }
 
 (async () => {
