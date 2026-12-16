@@ -66,7 +66,7 @@ def main():
             dst = os.path.join(OUT, f)
             if os.path.lexists(dst): os.remove(dst)
             os.symlink(src, dst)
-    for page in ("index.html", "nettest.html", "servertest.html", "qz-server-worker.js", "qznet.js", "peerfiles.js"):
+    for page in ("index.html", "nettest.html", "servertest.html", "qz-server-worker.js", "qznet.js", "peerfiles.js", "p2p.js"):
         shutil.copy(os.path.join(ROOT, "web", page), os.path.join(OUT, page))
     shutil.copytree(os.path.join(ROOT, "web", "vendor"), os.path.join(OUT, "vendor"), dirs_exist_ok=True)
     for f in ENGINE_FILES + ENGINE_PK3S:
@@ -101,7 +101,7 @@ def main():
     # Build id: changes whenever the engine or a page script does. The page
     # appends it to their URLs so browsers and CDNs never serve stale ones.
     h = hashlib.sha1()
-    for f in ENGINE_FILES + ["qznet.js", "qz-server-worker.js", "peerfiles.js"]:
+    for f in ENGINE_FILES + ["qznet.js", "qz-server-worker.js", "peerfiles.js", "p2p.js"]:
         with open(os.path.join(OUT, f), "rb") as fh:
             h.update(fh.read())
     manifest = {
