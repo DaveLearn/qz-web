@@ -130,6 +130,17 @@
   #capture span { font-size: 14px; color: #ccc; text-shadow: 0 1px 2px #000; }
   #capture.hidden, #toolbar.hidden { display: none; }
   #toolbar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 3; }
+  #keys { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(820px, 94vw); max-height: 92vh; overflow: auto; box-sizing: border-box;
+          padding: 18px 24px; background: #0d0b0cf2; border: 1px solid #3a3634; border-top: 2px solid #b3121d; box-shadow: 0 20px 60px #000; color: #d6d0c8; font-size: 14px; line-height: 1.45; }
+  #keys[hidden] { display: none; }
+  #keys h2 { margin: 0 0 8px; font: 900 22px Impact, "Arial Narrow", sans-serif; letter-spacing: .03em; text-transform: uppercase; color: #eee; }
+  #keys ul { margin: 0 0 14px; padding-left: 18px; }
+  #keys .groups, .keygroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 26px; }
+  .keygroups { margin: 12px 0; }
+  .keygroup h3 { margin: 6px 0 4px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #e5636b; }
+  .keygroup div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid #ffffff12; }
+  kbd { font: 600 12px ui-monospace, monospace; padding: 1px 7px; background: #262122; border: 1px solid #5a5050; border-bottom-width: 2px; border-radius: 4px; color: #fff; white-space: nowrap; }
+  #keys .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: #998f88; }
   #sending { align-self: center; padding: 5px 10px; background: #000a; }
   #toolbar button { padding: 6px 10px; background: #000a; }
   #log { position: fixed; left: 8px; bottom: 8px; max-width: 60vw; max-height: 30vh; overflow: auto; font: 12px/1.3 ui-monospace, monospace;
@@ -162,7 +173,8 @@
 </div>
 <div id="capture" class="hidden"><b>Click to play</b><span>Shift+Backspace opens and closes the game menu &middot; Esc gives you back the mouse and keyboard</span></div>
 <div id="svconsole" hidden><pre></pre><input placeholder="Server command, e.g. map QCDE05 · fraglimit 30 · addbot · kick_idx 2" autocomplete="off" spellcheck="false"></div>
-<div id="toolbar" class="hidden"><span id="sending" role="status" hidden></span><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
+<div id="toolbar" class="hidden"><span id="sending" role="status" hidden></span><button id="svbutton" hidden title="Type commands for the server you're hosting">Server console</button><button id="invite" hidden title="Copy a link other players can open to join">Copy invite link</button><button id="keysbutton" hidden title="Show the controls and the basics (F2)">Controls</button><button id="fullscreen" title="Fullscreen (F11 also works)">⛶ Fullscreen</button></div>
+<div id="keys" role="dialog" aria-label="Controls" hidden></div>
 <div id="log" class="hidden"></div>
 <script>
 'use strict';
@@ -1148,15 +1160,54 @@ async function freedoomScreen(profile, actions) {
   cv.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
 }
 
+// --- Controls ------------------------------------------------------------
+// What the pop-up shows: [keys, what it does, and what to bind to them if the
+// game doesn't do it itself]. WhoDunIt's own defaults leave out the knife (G is
+// taken), dropping weapons (a typo) and changing colour (C is taken). invuse
+// alone only closes the item bar if it is showing; twice uses the item, once.
+const CONTROLS = {
+  whodunit: {
+    basics: [
+      'Grab a weapon during the truce. Then one of you is secretly made <b>the murderer</b>.',
+      '<b>Murderer:</b> kill everyone without being seen. A knife in the back is quickest, but drawing it is loud. Don\'t wait too long: your sanity runs out.',
+      '<b>Everyone else:</b> work out who it is, and stop them. Kill an innocent and you are marked; kill two and you are out.'],
+    groups: [
+      ['Moving', [['W A S D', 'Move'], ['Shift', 'Run'], ['Space', 'Jump'], ['C', 'Crouch'], ['E', 'Open doors, use things']]],
+      ['Fighting', [['Left click', 'Attack'], ['Right click', 'Other attack'], ['Wheel', 'Change weapon'], ['V', 'Drop weapon (hold)', '+dropweapon'], ['Q', 'Use small medkit', 'Usesmallkit']]],
+      ['Items', [['R', 'Use the selected item', 'invuse;invuse'], ['X', 'Next item', 'invnext'], ['Z', 'Previous item', 'invprev']]],
+      ['Murderer', [['G', 'Draw the knife', 'Knife'], ['F', 'Drop a smoke bomb', 'UseSmokeBomb']]],
+      ['Other', [['T', 'Chat'], ['Tab', 'Players'], ['K', 'Change your colour', 'changecolour'], ['F1', 'The game\'s own help'], ['F2', 'Show or hide this']]],
+    ],
+  },
+};
+const keyGroups = (c) => c.groups.map(([name, keys]) => `<div class="keygroup"><h3>${name}</h3>${keys.map(([k, what]) => `<div><span>${what}</span><span>${k === 'W A S D' ? k.split(' ').map((x) => `<kbd>${x}</kbd>`).join(' ') : `<kbd>${k}</kbd>`}</span></div>`).join('')}</div>`).join('');
+
+// Once the engine is running: binds the keys and offers the pop-up.
+function setupControls(game) {
+  const c = CONTROLS[game], box = $('keys');
+  if (!c) return;
+  for (const [, keys] of c.groups) for (const [k, , command] of keys) if (command) qz.ccall('qz_command', null, ['string'], [`bind ${k} "${command}"`]);
+  box.innerHTML = `<h2>How to play</h2><ul>${c.basics.map((b) => `<li>${b}</li>`).join('')}</ul><div class="groups">${keyGroups(c)}</div>
+    <div class="foot"><span>You can change keys in the game's menu. <b>F2</b> brings this back at any time.</span><button type="button">Got it</button></div>`;
+  const show = (on) => { box.hidden = !on; if (on) localStorage.setItem('qz-controls-' + game, 'seen'); };
+  box.querySelector('button').onclick = () => show(false);
+  $('keysbutton').hidden = false;
+  $('keysbutton').onclick = () => show(box.hidden);
+  // Before the game sees it, and without letting go of the mouse
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !box.hidden && !gameHasInput()) show(false);
+    if (e.key !== 'F2') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) show(box.hidden);
+  }, { capture: true });
+  if (!localStorage.getItem('qz-controls-' + game)) show(true);   // the first time
+}
+
 // --- WhoDunIt and QCDE share a menu ------------------------------------------
 const LOOKS = {
   qcde: { title: 'QC<i>:</i>DE', sub: 'Quake Champions: Doom Edition', single: 'Single player' },
-  whodunit: { title: '<img src="ui/whodunit/logo.png" alt="Who Dun It">', sub: '', single: 'Look around alone', rules: [
-    'Everyone starts with their fists, and weapons are scattered around. After a short truce, one player is secretly told: <b>you are the murderer</b>.',
-    'The murderer has to kill everyone, quietly, with a knife and some nasty traps. Wait too long between kills and they lose their mind.',
-    'Everyone else has to find the murderer. Kill an innocent by mistake and everyone will see it. Do it twice and you are out.',
-    'Two can play, but it gets good with four or more. It is dark on purpose: turn up Brightness in the game\'s display options if you need to.',
-    '<b>Q</b> medkit &middot; <b>V</b> drop weapon &middot; <b>G</b> draw the knife &middot; <b>F</b> smoke bomb &middot; <b>F1</b> the game\'s own help'] },
+  whodunit: { title: '<img src="ui/whodunit/logo.png" alt="Who Dun It">', sub: '', single: 'Look around alone', rules: true },
 };
 
 // --- QCDE: themed with art read from the player's own copy -----------------
@@ -1285,7 +1336,10 @@ async function qcdeScreen(profile, store, actions, game = 'qcde') {
     menu.hidden = true;
     const acts = Object.assign(document.createElement('div'), { className: 'actions' });
     acts.append(qcButton(art, 'Back', showMain, true));
-    cfg.innerHTML = '<b>How to play</b>' + look.rules.map((r) => `<p>${r}</p>`).join('') + '<div class="hint">By Conflagrated, Theshooter7, TheMisterCat, Peanut, Zeberpal and others. <a href="whodunit.txt" target="_blank" rel="noopener">Credits and the authors\' notes</a></div>';
+    const c = CONTROLS[game];
+    cfg.innerHTML = '<b>How to play</b>' + c.basics.map((r) => `<p>${r}</p>`).join('')
+      + `<div class="keygroups">${keyGroups(c)}</div>`
+      + '<p>Two can play, but it gets good with four or more. It is dark on purpose: turn up Brightness in the game\'s display options if you need to.</p><div class="hint">By Conflagrated, Theshooter7, TheMisterCat, Peanut, Zeberpal and others. <a href="whodunit.txt" target="_blank" rel="noopener">Credits and the authors\' notes</a></div>';
     cfg.append(acts);
     cfg.hidden = false;
     acts.querySelector('button').focus();
@@ -1497,6 +1551,7 @@ async function start(profileName, manifest, hostConfig) {
   canvas.focus();
   log('args: ' + args.join(' '));
   Module.callMain(args);
+  setupControls(profileName);
 }
 
 (async () => {
