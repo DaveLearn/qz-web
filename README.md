@@ -9,6 +9,7 @@ directly to each other over WebRTC, so there's no game server to run.
 | Game | Game files |
 |---|---|
 | [Freedoom](https://freedoom.github.io/) | Included |
+| WhoDunIt, a murder mystery by Conflagrated, Theshooter7, TheMisterCat and others | Included |
 | Quake Champions: Doom Edition 3.1 beta 3 | The host adds their own copy (the page links to the download); players who join get it from the host |
 
 This is one of the games in [Netfest](https://github.com/DaveLearn/netfest). It
@@ -28,6 +29,10 @@ and a WebAssembly port.
 A new WAD or mod is a new profile in `web/stage.py`.
 
 ## Building
+
+To include WhoDunIt, unpack its `whodunit.zip` (from the idgames archive) into
+`build/whodunit`. Its authors allow passing it on only unmodified and with
+`whodunit.txt`, so the site carries both files as they are.
 
 You need Linux, [pixi](https://pixi.sh), and QCDE installed from Flathub
 (`net.qcde.QCDE`), which is where `web/stage.py` finds Freedoom and QCDE.
@@ -50,5 +55,5 @@ and for the page's URL options.
 
 The engine's licences are in its own repository. Freedoom's is in `licenses/`,
 and [Trystero](https://github.com/dmotz/trystero)'s (WebRTC signalling) is in
-`web/vendor/`. QCDE belongs to its authors, and none of its files are included
+`web/vendor/`. WhoDunIt's terms are in its `whodunit.txt`. QCDE belongs to its authors, and none of its files are included
 here. This project isn't affiliated with id Software, Bethesda or the QCDE team.

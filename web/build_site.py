@@ -47,13 +47,18 @@ def main():
         shutil.copyfile(src, os.path.join(OUT, f))   # follows symlinks
     shutil.copytree(os.path.join(WEB, "vendor"), os.path.join(OUT, "vendor"))
     shutil.copytree(os.path.join(WEB, "ui"), os.path.join(OUT, "ui"))
-    for f in profile["files"] + (qcde["files"] if qcde else []):
+    whodunit = manifest["profiles"].get("whodunit")
+    if whodunit:
+        shutil.copyfile(os.path.join(WEB, "whodunit.txt"), os.path.join(OUT, "whodunit.txt"))   # its licence: always together
+    for f in profile["files"] + (qcde["files"] if qcde else []) + (whodunit["files"] if whodunit else []):
         if not f.get("user") and not os.path.exists(os.path.join(OUT, f["url"])):
             shutil.copyfile(os.path.join(WEB, f["url"]), os.path.join(OUT, f["url"]))
 
     profiles = {"freedoom": profile}
     if qcde:
         profiles["qcde"] = qcde
+    if whodunit:
+        profiles["whodunit"] = whodunit
     json.dump({"build": manifest["build"], "profiles": profiles},
               open(os.path.join(OUT, "manifest.json"), "w"), indent=1)
 
@@ -73,6 +78,8 @@ running Freedoom.
 - Engine source, including the browser port: {SOURCE_URL}
 - Upstream engine: https://github.com/IgeNiaI/Q-Zandronum
 - Freedoom: https://freedoom.github.io/ (licence in licenses/Freedoom-COPYING.txt)
+- WhoDunIt, by Conflagrated, Theshooter7, TheMisterCat, Peanut, Zeberpal and
+  others: whodunit.pk3, unmodified, with its text file whodunit.txt
 - Trystero (WebRTC signalling): https://github.com/dmotz/trystero (licence in vendor/)
 
 Engine licences: licenses/Zandronum-LICENSE.txt, licenses/BUILDLIC.TXT, and

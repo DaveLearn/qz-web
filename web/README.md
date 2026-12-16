@@ -88,7 +88,7 @@ When copying `build/web` to a server, dereference the symlinks
 
 ## URL options
 
-`profile=qcde` start without the menu · `map=QCDE05` start on a map ·
+`profile=qcde` (or `freedoom`, `whodunit`) start without the menu · `map=QCDE05` start on a map ·
 `stats` fps/draw stats in the console · `log` engine output on screen ·
 `extra=...` extra engine arguments · `env=NAME=VALUE,...` environment
 variables (e.g. `QZ_FPS=1000` for a timer-driven loop, `GLES_STREAM=ring`) ·

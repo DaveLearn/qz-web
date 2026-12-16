@@ -25,6 +25,14 @@ QCDE = [
     os.path.join(GAMES, "qcde", "wads", "QCDEmus3.0.pk3"),	# music
 ]
 
+# WhoDunIt may be passed on only as it is and with its text file, so both are
+# copied unchanged. Unpack whodunit.zip (idgames archive) into build/whodunit.
+WHODUNIT = os.path.join(ROOT, "build", "whodunit")
+WHODUNIT_SHA256 = "37fd115cd9745d69cab6b444321355fb3c47a05978d2d5bd0cbdc5569cb68d32"
+WHODUNIT_MAPS = ["Asylum", "Now Museum, Now You Don't!", "Clock Town", "Confinement", "Men's Night Out", "Surrounded",
+                 "Cradle Under The Star", "St. Mercy Hospital", "Applesauce Factory", "Slaughter Seminar", "Bunker Down",
+                 "Where-house", "Echo Ridge"]
+
 COMMON_ARGS = ["-iwad", "/data/freedoom2.wad", "-width", "1280", "-height", "720",
                "+fullscreen", "0", "+vid_renderer", "1", "+snd_backend", "openal"]
 
@@ -98,6 +106,15 @@ def main():
     qcde = freedoom + [dict(entry(data[p], "/data/" + os.path.basename(p)), user=True, name=os.path.basename(p), pieces=pieces(p))
                        for p in QCDE]
 
+    whodunit = None
+    if os.path.exists(os.path.join(WHODUNIT, "whodunit.pk3")):
+        with open(os.path.join(WHODUNIT, "whodunit.pk3"), "rb") as fh:
+            if hashlib.sha256(fh.read()).hexdigest() != WHODUNIT_SHA256:
+                sys.exit("build/whodunit/whodunit.pk3 isn't the released file")
+        for f in ("whodunit.pk3", "whodunit.txt"):
+            link(os.path.join(WHODUNIT, f), f)
+        whodunit = freedoom + [entry("whodunit.pk3", "/data/whodunit.pk3")]
+
     # Build id: changes whenever the engine or a page script does. The page
     # appends it to their URLs so browsers and CDNs never serve stale ones.
     h = hashlib.sha1()
@@ -131,6 +148,14 @@ def main():
             },
         }
     }
+    if whodunit:
+        manifest["profiles"]["whodunit"] = {
+            "label": "WhoDunIt",
+            "files": whodunit,
+            "args": COMMON_ARGS + ["-file", "/data/whodunit.pk3"],
+            "single": ["+survival", "1", "+map", "WDI07"],
+            "host": {"kind": "whodunit", "maps": [f"WDI{i:02d}" for i in range(1, 14)], "names": WHODUNIT_MAPS},
+        }
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=2)
     print(f"staged {OUT}")
